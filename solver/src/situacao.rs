@@ -41,6 +41,10 @@ pub struct Situacao {
     pub ranges_preflop: Option<RangesPreflop>,
     #[serde(default)]
     pub ranges_provisorios: bool,
+    /// De onde vêm os ranges: um ponto de outra situação (a da rua anterior), resolvido pelo
+    /// `situacoes/ranges_da_origem.py` com `gerar --ranges-no-ponto`.
+    #[serde(default)]
+    pub origem: Option<Origem>,
     #[serde(default)]
     pub arvore: Arvore,
     #[serde(default)]
@@ -52,6 +56,29 @@ pub struct Situacao {
     #[serde(default)]
     pub pontos: Vec<Vec<String>>,
     pub explicacao: String,
+    /// Impressão digital das entradas do solve (`impressao::impressao`), calculada na leitura; o
+    /// `gerar` a grava em cada saída para o conversor e o `ranges_da_origem.py` conferirem.
+    #[serde(skip)]
+    pub impressao: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Origem {
+    pub situacao: String,
+    /// Da raiz da situação de origem até a carta que abre a rua desta (ex.: check, bet 1.8, call, 5s).
+    pub caminho: Vec<String>,
+    /// Do solve que deu os ranges; gravados pelo script, ausentes enquanto os ranges não vieram dele.
+    #[serde(default)]
+    pub exploitability_pct_pote: Option<f64>,
+    /// Quanto do range de OOP e IP chega ao ponto da origem.
+    #[serde(default)]
+    pub alcance: Option<[f64; 2]>,
+    #[serde(default)]
+    pub versao_solver: Option<String>,
+    /// Impressão da origem no solve que deu os ranges (`impressao.rs`).
+    #[serde(default)]
+    pub impressao: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -182,11 +209,25 @@ pub fn ler_situacao(caminho: &Path) -> Result<Situacao, String> {
 /// Como `ler_situacao`, com a pasta dos `<formato>-folhas.json` (para os testes).
 pub fn ler_situacao_com(caminho: &Path, pasta_folhas: &Path) -> Result<Situacao, String> {
     let arquivo = caminho.file_stem().unwrap_or_default().to_string_lossy();
-    let mut s: Situacao = std::fs::read_to_string(caminho)
+    let (mut s, mut valor): (Situacao, serde_json::Value) = std::fs::read_to_string(caminho)
         .map_err(|e| e.to_string())
-        .and_then(|texto| serde_json::from_str(&texto).map_err(|e| e.to_string()))
+        .and_then(|texto| {
+            // lido duas vezes: o erro do serde no struct traz linha e coluna
+            let s = serde_json::from_str(&texto).map_err(|e| e.to_string())?;
+            Ok((s, serde_json::from_str(&texto).map_err(|e| e.to_string())?))
+        })
         .map_err(|e| format!("situação {arquivo}: {e}"))?;
     preencher_ranges(&mut s, pasta_folhas).map_err(|e| format!("situação {}: {e}", s.id))?;
+    // com `ranges_preflop`, a impressão cobre os ranges que vieram da folha e a marca que o solve usa
+    // (o conversor do app não lê `ranges_preflop`: ele recusa essa saída até a situação ser gravada com
+    // os ranges por extenso, o que é o lado seguro)
+    if s.ranges_preflop.is_some() {
+        if let Some(o) = valor.as_object_mut() {
+            o.insert("ranges".into(), serde_json::json!({ "oop": s.ranges.oop, "ip": s.ranges.ip }));
+            o.insert("ranges_provisorios".into(), serde_json::Value::Bool(s.ranges_provisorios));
+        }
+    }
+    s.impressao = crate::impressao::impressao(&valor);
     validar(&s).map_err(|e| format!("situação {}: {e}", s.id))?;
     Ok(s)
 }

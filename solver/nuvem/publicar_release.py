@@ -21,6 +21,10 @@ O que confere antes de publicar:
   hash do código;
 - o critério de parada (README, "Quantas rodadas"): a solução final da rodada convergiu ou é a
   amortecida da rodada 3. Uma rodada que ainda pede a seguinte só sai com `--rodada-intermediaria`;
+- o alarme de conservação: toda solução dos artifacts `solucao-*` (as rodadas, a amortecida, a
+  final e a rodada 0 dos cenários) e todo `*-ev-posicao.json` têm o excesso de realização (a
+  lacuna com o R menos a com R = 1) até `MAX_EXCESSO_BB100` em módulo; acima, nem com
+  `--rodada-intermediaria`;
 - as tabelas: cada `ranges/<nome>.json` tem `formato` igual ao nome do arquivo.
 
 A release leva um `.zip` por artifact, a licença dos dados (CC BY 4.0, `LICENSE-dados.txt`) e o
@@ -33,6 +37,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -51,7 +56,10 @@ RX_RUN = re.compile(r"[0-9]{1,20}")
 RX_MESA = re.compile(r"(ranges|nivel3|solucao)-(6max|9max)-r([1-3])")
 RX_SOLUCAO = re.compile(r"solucao-([0-9A-Za-z-]{1,40})-r([1-3])")
 RX_NOME = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,99}")
+RX_ARQ_SOLUCAO = re.compile(r"[0-9A-Za-z-]+-(r[0-9]+(-amortecida)?|final)\.json")
 MAX_ARQUIVO = 64 * 1024 * 1024
+# o teto do |excesso de realização| em bb/100: o MAX_EXCESSO_BB100 de solver/src/preflop/pontofixo.rs
+MAX_EXCESSO_BB100 = 1.0
 LICENCA_DADOS = "LICENSE-dados.txt"
 
 Gh = Callable[[list[str]], str]
@@ -171,6 +179,34 @@ def situacao_final(final: dict, rodada: int) -> str:
     return "continua"
 
 
+def conferir_excesso(baixados: Path, nomes: list[str]) -> int:
+    """O alarme de conservação de toda solução e todo EV por posição baixados. Devolve quantos conferiu."""
+    n = 0
+    for nome in nomes:
+        if not nome.startswith(("solucao-", "nivel3-")):
+            continue
+        saida = baixados / nome / "saida"
+        achou = 0
+        for p in sorted(saida.glob("*.json")) if saida.is_dir() else []:
+            if p.name.endswith("-ev-posicao.json"):
+                campo = "excessoRealizacaoBb100"
+            elif nome.startswith("solucao-") and RX_ARQ_SOLUCAO.fullmatch(p.name):
+                campo = "excesso_realizacao_bb100"
+            else:
+                continue
+            x = ler(p).get(campo)
+            if not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x):
+                raise Recusa(f"{nome}/saida/{p.name} sem o excesso de realização ({campo})")
+            if abs(x) > MAX_EXCESSO_BB100:
+                raise Recusa(f"{nome}/saida/{p.name}: excesso de realização {x} bb/100, acima de {MAX_EXCESSO_BB100} em módulo "
+                             "(o R está criando ou destruindo valor)")
+            achou += 1
+        if achou == 0:
+            raise Recusa(f"{nome} sem solução nem EV por posição para conferir o excesso de realização")
+        n += achou
+    return n
+
+
 def conferir_tabelas(pasta: Path) -> list[str]:
     nomes = []
     for p in sorted(pasta.glob("*.json")):
@@ -239,6 +275,7 @@ def publicar(repo: str, run_id: str, sha: str, pasta: Path, ensaio: bool, interm
     if situacao == "continua" and not intermediaria:
         raise Recusa(f"a rodada {rodada} não convergiu e não é a última: pelo critério de parada ela pede a rodada {rodada + 1} "
                      "(use --rodada-intermediaria para publicar mesmo assim)")
+    print(f"  excesso de realização conferido em {conferir_excesso(baixados, nomes)} arquivos")
     tabelas = conferir_tabelas(baixados / f"ranges-{formato}-r{rodada}")
 
     release = pasta / "release"

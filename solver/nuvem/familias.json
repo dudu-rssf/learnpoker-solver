@@ -1,0 +1,80 @@
+{
+  "_leia": "Famílias de puzzles pós-flop e as situações de cada uma, na ordem da trilha. Gerado das trilhas do repositório do app (a conferência é nuvem/testes/test_posflop.py); a rodada acrescenta as origens que cada situação pede.",
+  "familias": {
+    "barrel-turn": [
+      "barrel-turn-kh7d2c5s",
+      "barrel-turn-ah7c3dks",
+      "barrel-turn-qs8d3c8h",
+      "barrel-turn-9h8h6c2h",
+      "barrel-turn-jd9d4stc"
+    ],
+    "cbet-ip-molhado": [
+      "srp-flop-kdqdjs",
+      "srp-flop-9h8h6c",
+      "srp-flop-7c6d5c",
+      "srp-flop-th7h4h"
+    ],
+    "cbet-ip-seco": [
+      "srp-flop-kh7d2c",
+      "srp-flop-ad8s3c",
+      "srp-flop-qs5h5d",
+      "srp-flop-8s4d2c"
+    ],
+    "cbet-oop": [
+      "3bet-flop-adkc6h",
+      "3bet-flop-qs7h3d",
+      "3bet-flop-6h6d2s",
+      "3bet-flop-9c8c5d"
+    ],
+    "check-raise-flop": [
+      "srp-flop-9h8h6c",
+      "srp-flop-7c6d5c",
+      "srp-flop-td8d5s",
+      "srp-flop-th7h4h"
+    ],
+    "defesa-bb-flop": [
+      "srp-flop-kh7d2c",
+      "srp-flop-ad8s3c",
+      "srp-flop-qs5h5d",
+      "srp-flop-8s4d2c"
+    ],
+    "defesa-turn": [
+      "barrel-turn-kh7d2c5s",
+      "barrel-turn-ah7c3dks",
+      "barrel-turn-qs8d3c8h",
+      "barrel-turn-9h8h6c2h",
+      "barrel-turn-jd9d4stc"
+    ],
+    "potes-3bet": [
+      "3bet-flop-qs7h3d",
+      "3bet-flop-adkc6h",
+      "3bet-flop-6h6d2s",
+      "3bet-flop-9c8c5d",
+      "3bet-turn-jh8c4s2d",
+      "3bet-turn-ts9s3h8d"
+    ],
+    "probe-delay": [
+      "probe-turn-td6s2ckh",
+      "probe-turn-9s5d3c5h",
+      "probe-turn-qh8h4c2s",
+      "probe-turn-jc7d3sad"
+    ],
+    "river-blefe": [
+      "river-jh9h4c3s4d",
+      "river-td8d5s2ckc",
+      "river-qcjc6d2h7s"
+    ],
+    "river-bluff-catch": [
+      "river-kh7d2c5stc",
+      "river-ah7c3dks9d",
+      "river-jh9h4c3s4d",
+      "river-td8d5s2ckc",
+      "river-qcjc6d2h7s"
+    ],
+    "river-valor-fino": [
+      "river-kh7d2c5stc",
+      "river-ah7c3dks9d",
+      "river-jd9d4stc2h"
+    ]
+  }
+}

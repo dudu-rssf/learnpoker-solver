@@ -1,7 +1,7 @@
 //! EV e frequência de cada opção, mão a mão, num ponto de decisão de um jogo resolvido.
 
 use crate::acoes::{ir_para, rotulo};
-use postflop_solver::{card_to_string, hole_to_string, Card, Game, PostFlopGame};
+use postflop_solver::{card_to_string, hole_to_string, Card, Game, PostFlopGame, NOT_DEALT};
 
 /// Uma opção da mão no ponto.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +21,9 @@ pub struct MaoNoPonto {
     pub alcance: f64,
     /// Na ordem das ações do nó.
     pub opcoes: Vec<OpcaoMao>,
+    /// Equity de showdown contra o range com que o adversário chega ao ponto (empate vale metade), de
+    /// 0 a 1. Só num jogo que começa no river, em que ela é exata; antes do river, `None`.
+    pub equity: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +86,8 @@ pub fn extrair(jogo: &mut PostFlopGame, caminho: &[String]) -> Result<Ponto, Str
     let pesos = jogo.weights(jogador);
     let iniciais = jogo.initial_weights(jogador);
     let normalizados = jogo.normalized_weights(jogador);
+    // no jogo que começa no turn ou no flop o solver tira a média sobre as cartas que faltam
+    let equity = (jogo.card_config().river != NOT_DEALT).then(|| jogo.equity(jogador));
     let no_board = |c: Card| board_cartas.contains(&c);
 
     let mut maos = Vec::new();
@@ -105,6 +110,7 @@ pub fn extrair(jogo: &mut PostFlopGame, caminho: &[String]) -> Result<Ponto, Str
             mao: hole_to_string((c1, c2))?,
             alcance: f64::from(pesos[i]) / f64::from(iniciais[i]),
             opcoes,
+            equity: equity.as_ref().map(|e| f64::from(e[i])),
         });
     }
 

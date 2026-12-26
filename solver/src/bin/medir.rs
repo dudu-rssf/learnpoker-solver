@@ -1,8 +1,42 @@
 //! Mede tempo, memória e precisão do postflop-solver em situações típicas dos puzzles.
 //! Premissas do desenho: cash 100bb, sem ante, rake 5% com teto de 3bb; apostas 33/75/125% e all-in.
 //! Unidade: 1 ficha = 0,1 bb.
+//! `medir --estimar <situacao.json>...` só estima a memória de cada situação (valida o arquivo, monta a
+//! árvore e não aloca nada) e sai com erro se alguma pede mais que `LIMITE_SITUACAO_GB`.
 use postflop_solver::*;
+use solver_learnpoker::jogo::estimar_memoria;
+use solver_learnpoker::situacao::ler_situacao;
+use std::path::Path;
 use std::time::Instant;
+
+/// Teto de memória por situação da biblioteca de puzzles.
+const LIMITE_SITUACAO_GB: f64 = 4.0;
+
+/// Estima as situações dadas; devolve se todas cabem no teto.
+fn estimar_situacoes(arquivos: &[String]) -> bool {
+    let gb = |x: u64| x as f64 / 1024f64.powi(3);
+    let mut cabem = true;
+    for arquivo in arquivos {
+        match ler_situacao(Path::new(arquivo)).and_then(|s| Ok((estimar_memoria(&s)?, s))) {
+            Ok(((alocada, sem_compressao), s)) => {
+                let acima = gb(alocada) > LIMITE_SITUACAO_GB;
+                cabem &= !acima;
+                println!(
+                    "{}: {:.2} GB (sem compressão {:.2} GB){}",
+                    s.id,
+                    gb(alocada),
+                    gb(sem_compressao),
+                    if acima { format!(" ACIMA DE {LIMITE_SITUACAO_GB} GB") } else { String::new() }
+                );
+            }
+            Err(e) => {
+                cabem = false;
+                println!("{arquivo}: erro: {e}");
+            }
+        }
+    }
+    cabem
+}
 
 struct Caso {
     nome: &'static str,
@@ -15,6 +49,14 @@ struct Caso {
 }
 
 fn main() {
+    let situacoes: Vec<String> = std::env::args().skip(1).filter(|a| a.ends_with(".json")).collect();
+    if !situacoes.is_empty() {
+        if !std::env::args().any(|a| a == "--estimar") {
+            eprintln!("medir: situações só com --estimar (o solve delas é o do gerar)");
+            std::process::exit(2);
+        }
+        std::process::exit(if estimar_situacoes(&situacoes) { 0 } else { 1 });
+    }
     // Ranges provisórias, só para medir (as de verdade saem do nosso solver de pré-flop).
     let bb_defesa = "99-22,AQs-A2s,AJo-A2o,KJs-K2s,KJo-K8o,QJs-Q4s,QJo-Q9o,JTs-J6s,JTo-J9o,T9s-T6s,T9o,98s-95s,98o,87s-85s,87o,76s-74s,76o,65s-63s,65o,54s-52s,43s";
     let btn_open = "22+,A2s+,A2o+,K2s+,K8o+,Q5s+,Q9o+,J7s+,J9o+,T7s+,T9o,96s+,98o,85s+,87o,75s+,64s+,54s";

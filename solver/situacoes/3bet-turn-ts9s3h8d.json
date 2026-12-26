@@ -1,0 +1,100 @@
+{
+  "id": "3bet-turn-ts9s3h8d",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "pote 3-betado",
+    "SPR"
+  ],
+  "formato": "6max",
+  "oop": "SB",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "BTN raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "SB raise",
+          "bb": 10
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "SB bet",
+          "bb": 6.9
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 34.8,
+  "stack_bb": 83.1,
+  "board": "Ts9s3h8d",
+  "ranges": {
+    "oop": "AA,AKo,AKs,AQs,A5s,A4s,KK,KQs,QQ,JJ,TT,76s,65s",
+    "ip": "AQo:0.4,AcQc:0.4,AdQd:0.4,AhQh:0.4,AsQs,AcJc:0.4,AdJd:0.4,AhJh:0.4,AsJs,Ac5c:0.05,Ad5d:0.05,Ah5h:0.05,As5s,KcQc:0.5,KdQd:0.5,KhQh:0.5,KsQs,KcJc:0.5,KdJd:0.5,KhJh:0.5,KsJs,QJs,JJ,JTs,TT,T9s,99,98s"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "3bet-flop-ts9s3h",
+    "caminho": [
+      "bet 6.9",
+      "call",
+      "8d"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "50%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "50%, 100%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [],
+    [
+      "bet 17.4"
+    ],
+    [
+      "check"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

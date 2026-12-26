@@ -101,12 +101,23 @@ fn flop_r_um() {
     // parte 5,5 / 2 = 2,75, menos os 2,5 postos
     let v = valor(&j, f, 0, "AA", &alc);
     assert!((v - (2.75 - 2.5)).abs() < 1e-6, "{v}");
-    // R entra multiplicando a parte
+    // R entra na proporção entre os dois (divisão conservativa, 26/12/2026; antes multiplicava a
+    // parte, 0,8 · 2,75): AA com R 0,8 contra AA com R 1 leva 5,5 · 0,8 · 0,5 / (0,8 · 0,5 + 1 · 0,5)
     let mut r2 = constante(&a, 1.0, 1.0);
     r2.por_familia.get_mut("F1").unwrap()[1][c("AA")] = 0.8;
     let j2 = JogoPreflop::novo(&a, hu(), Some(tres()), &r2).unwrap();
     let v = valor(&j2, f, 0, "AA", &alc);
-    assert!((v - (0.8 * 2.75 - 2.5)).abs() < 1e-6, "{v}");
+    assert!((v - (5.5 * 0.4 / 0.9 - 2.5)).abs() < 1e-6, "{v}");
+    // e o BB leva o resto do pote
+    let mut alc_bb = vec![vec![1.0; 169]; 6];
+    alc_bb[0] = so("AA");
+    let v_bb = valor(&j2, f, 5, "AA", &alc_bb);
+    assert!((v + 2.5 + v_bb + 2.5 - 5.5).abs() < 1e-6, "{v} + {v_bb}");
+    // ρ (o rake pós-flop do spot) tira do total: 0,9 · 5,5 dividido na mesma proporção
+    r2.rho.insert("F1".into(), 0.9);
+    let j3 = JogoPreflop::novo(&a, hu(), Some(tres()), &r2).unwrap();
+    let v = valor(&j3, f, 0, "AA", &alc);
+    assert!((v - (0.9 * 5.5 * 0.4 / 0.9 - 2.5)).abs() < 1e-6, "{v}");
 }
 
 #[test]
@@ -195,12 +206,14 @@ fn conservacao() {
     assert!((soma + rake).abs() < 0.25, "6max: {soma} contra {}", -rake);
 }
 
-/// Parte do pote no flop a 3: com R = 1 e R = 0 separa a parte do que o jogador pôs
-/// (`valor = pote · R · m · S2 − investido · S1`).
+/// Parte do pote no flop a 3: com ρ = 1 e ρ = 0 separa a parte do que o jogador pôs
+/// (`valor = ρ · pote · S2 − investido · S1`; até 26/12/2026 era com R = 0, que agora divide pela
+/// equity pura).
 fn parte3(a: &Arvore, folha: usize, jogador: usize, mao: &str, alc: &[Vec<f64>], m: f64) -> f64 {
     let mut r1 = constante(a, 1.0, 1.0);
     r1.m_multiway = m;
-    let r0 = constante(a, 0.0, 0.0);
+    let mut r0 = constante(a, 1.0, 1.0);
+    r0.rho = r0.por_familia.keys().map(|f| (f.clone(), 0.0)).collect();
     let j1 = JogoPreflop::novo(a, hu(), Some(tres()), &r1).unwrap();
     let j0 = JogoPreflop::novo(a, hu(), Some(tres()), &r0).unwrap();
     let (mut o1, mut o0) = (vec![0.0; 169], vec![0.0; 169]);
@@ -231,10 +244,11 @@ fn tres_jogadores() {
         assert!((parte - 8.0 * e).abs() < 1e-4, "{m}: {parte} contra {}", 8.0 * e);
     }
     assert!((soma_partes - 8.0).abs() < 1e-4, "{soma_partes}");
-    // m multiplica a parte
+    // m multiplicava a parte; com a divisão conservativa (26/12/2026) ele multiplicaria os três R
+    // e se cancela: a parte não muda
     let v1 = parte3(&a, f, 0, "AA", &alc, 1.0);
     let v2 = parte3(&a, f, 0, "AA", &alc, 0.9);
-    assert!((v2 - 0.9 * v1).abs() < 1e-6);
+    assert!((v2 - v1).abs() < 1e-9);
 }
 
 /// As duas trocas do card removal dos que deram fold não fecham a soma no 6-max

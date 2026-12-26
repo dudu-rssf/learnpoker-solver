@@ -1,4 +1,10 @@
 //! O pré-flop como `JogoAbstrato`: a árvore de ações, as tabelas de equity e a realização.
+//!
+//! Folha de flop: divisão conservativa do R por par (ou trio) de mãos, ver `folhas.rs`. Cada par
+//! (h, v) leva `ρ · pote` no total, dividido na proporção `R_h(h) e : R_v(v) (1 − e)`; assim a soma
+//! dos jogadores fecha no pote menos o rake pós-flop com qualquer range, e um R medido contra
+//! outros ranges não cria valor (com o R aplicado a cada lado sozinho, a rodada 1 do 6-max criava
+//! 134 bb/100; diagnóstico de 26/12/2026).
 
 use super::arvore::{Acao, Arvore, Filho, Tipo};
 use super::cfr::{Estrategia, FilhoJ, JogoAbstrato, NoView, Trava};
@@ -22,6 +28,23 @@ pub struct JogoPreflop<'a> {
     /// e `te3` = `t3` vezes a parte do pote de h. Vazios se a árvore não tem pote a 3.
     t3: Vec<f32>,
     te3: Vec<f32>,
+    /// Divisão conservativa do flop a 3, um tensor por (família e papel do herói e dos dois
+    /// adversários, na ordem da folha): `div3[k][(h * N + v) * N + w] = t3[h][v][w] · parte`, com
+    /// `parte = R_h(h) e_h / (R_h(h) e_h + R_v(v) e_v + R_w(w) e_w)`. Calculado uma vez aqui: com a
+    /// conta dentro da travessia, 40 iterações do 6-max levavam 35% a mais (medido em 26/12/2026).
+    /// São 19 tensores de 19 MB no 6-max e 31 no 9-max.
+    div3: Vec<Vec<f32>>,
+    /// Por folha de flop a 3: o índice em `div3` de cada jogador, na ordem de `jogadores`.
+    div3_folha: Vec<Vec<usize>>,
+    /// Divisão conservativa do flop a 2, uma matriz por (família e papel do herói, família e
+    /// papel do adversário): `div2[k][h * N + v] = q[h][v] · R_h(h) e / (R_h(h) e + R_v(v) (1 − e))`.
+    div2: Vec<Vec<f64>>,
+    /// Por folha de flop a 2: o índice em `div2` de cada jogador, na ordem de `jogadores`.
+    div_folha: Vec<Vec<usize>>,
+    /// Por folha: ρ (a fração do pote que os jogadores levam juntos depois do rake pós-flop); 1
+    /// fora das folhas de flop. É a média do ρ das famílias dos jogadores da folha, a mesma para
+    /// todos eles (senão a soma não fecharia).
+    rho_folha: Vec<f64>,
     /// Experimento da lacuna de conservação: matrizes sem removal (linhas = prior).
     q_fold: Option<Vec<f64>>,
     q_fold_heroi: Option<Vec<f64>>,
@@ -61,8 +84,57 @@ impl<'a> JogoPreflop<'a> {
                 }
             }
         }
+        for (fam, rs) in &realizacao.por_familia {
+            for r in rs {
+                if r.len() != N || r.iter().any(|x| !x.is_finite() || *x < 0.0) {
+                    return Err(format!("realização da família {fam}: R tem de ter {N} valores finitos e não negativos"));
+                }
+            }
+        }
+        for (fam, &x) in &realizacao.rho {
+            if !(0.0..=1.0).contains(&x) {
+                return Err(format!("realização da família {fam}: ρ = {x} fora de [0, 1]"));
+            }
+        }
         let q = condicional(&hu.pares);
         let qe = (0..N * N).map(|k| q[k] * hu.eq_f64(k / N, k % N)).collect();
+        // a divisão do flop: ρ por folha e uma matriz por par (família e papel) do flop a 2
+        let mut chaves: Vec<(&str, usize, &str, usize)> = Vec::new();
+        let mut chaves3: Vec<[(&str, usize); 3]> = Vec::new();
+        let mut div_folha = vec![Vec::new(); arvore.folhas.len()];
+        let mut div3_folha = vec![Vec::new(); arvore.folhas.len()];
+        let mut rho_folha = vec![1.0; arvore.folhas.len()];
+        for (k, f) in arvore.folhas.iter().enumerate() {
+            if let Tipo::Flop { jogadores, realizacao: rf, .. } = &f.tipo {
+                rho_folha[k] = rf.iter().map(|(fam, _)| realizacao.rho(fam)).sum::<f64>() / rf.len() as f64;
+                if jogadores.len() == 2 {
+                    for i in 0..2 {
+                        let ((fh, ph), (fv, pv)) = (&rf[i], &rf[1 - i]);
+                        let chave = (fh.as_str(), *ph, fv.as_str(), *pv);
+                        let x = chaves.iter().position(|c| *c == chave).unwrap_or_else(|| {
+                            chaves.push(chave);
+                            chaves.len() - 1
+                        });
+                        div_folha[k].push(x);
+                    }
+                } else if jogadores.len() == 3 {
+                    for i in 0..3 {
+                        let o: Vec<usize> = (0..3).filter(|&x| x != i).collect();
+                        let par = |x: usize| (rf[x].0.as_str(), rf[x].1);
+                        let chave = [par(i), par(o[0]), par(o[1])];
+                        let x = chaves3.iter().position(|c| *c == chave).unwrap_or_else(|| {
+                            chaves3.push(chave);
+                            chaves3.len() - 1
+                        });
+                        div3_folha[k].push(x);
+                    }
+                }
+            }
+        }
+        let div2 = chaves
+            .iter()
+            .map(|&(fh, ph, fv, pv)| divisao2(&q, hu, &realizacao.por_familia[fh][ph], &realizacao.por_familia[fv][pv]))
+            .collect();
         for f in &arvore.folhas {
             if let Tipo::AllIn { jogadores } | Tipo::Flop { jogadores, .. } = &f.tipo {
                 if jogadores.len() > 3 {
@@ -80,7 +152,35 @@ impl<'a> JogoPreflop<'a> {
         } else {
             (Vec::new(), Vec::new())
         };
-        Ok(JogoPreflop { arvore, realizacao, nos, prior: prior(), q, qe, t3, te3, q_fold: None, q_fold_heroi: None, bunching: true })
+        let div3 = match (chaves3.is_empty(), tres) {
+            (true, _) => Vec::new(),
+            (false, Some(e3)) => chaves3
+                .iter()
+                .map(|ch| {
+                    let r = |x: usize| realizacao.por_familia[ch[x].0][ch[x].1].as_slice();
+                    divisao3(&t3, e3, r(0), r(1), r(2))
+                })
+                .collect(),
+            (false, None) => return Err("a árvore tem pote a 3 e falta a tabela de equity a 3".into()),
+        };
+        Ok(JogoPreflop {
+            arvore,
+            realizacao,
+            nos,
+            prior: prior(),
+            q,
+            qe,
+            t3,
+            te3,
+            div3,
+            div3_folha,
+            div2,
+            div_folha,
+            rho_folha,
+            q_fold: None,
+            q_fold_heroi: None,
+            bunching: true,
+        })
     }
 
     /// Sem card removal entre o herói e quem deu fold (`fold`) e, no valor do fold do próprio
@@ -99,14 +199,15 @@ impl<'a> JogoPreflop<'a> {
         self
     }
 
-    fn r(&self, fam: &str, papel: usize) -> &[f64] {
-        &self.realizacao.por_familia[fam][papel]
+    /// ρ da folha: a fração do pote que os jogadores levam juntos (1 fora do flop).
+    pub fn rho_folha(&self, folha: usize) -> f64 {
+        self.rho_folha[folha]
     }
 
-    /// Pote a 3 contra os alcances `pj` e `pk`: `saida[h] = pote · R(h) · m · S2(h) − inv · S1(h)`,
-    /// com `S1 = Σ t3[h][v][w] pj(v) pk(w)` e `S2` o mesmo com `te3` (R = 1 sem `r`).
-    #[allow(clippy::too_many_arguments)]
-    fn pote3(&self, pj: &[f64], pk: &[f64], pote: f64, r: Option<&[f64]>, m: f64, inv: f64, saida: &mut [f64]) {
+    /// Pote a 3 contra os alcances `pj` e `pk`: `saida[h] = pote · S2(h) − inv · S1(h)`,
+    /// com `S1 = Σ t3[h][v][w] pj(v) pk(w)` e `S2` o mesmo com `te` (`te3`, a equity a 3 sem R,
+    /// no all-in; um tensor de `div3` no flop).
+    fn pote3(&self, te: &[f32], pj: &[f64], pk: &[f64], pote: f64, inv: f64, saida: &mut [f64]) {
         let vs: Vec<usize> = (0..N).filter(|&v| pj[v] != 0.0).collect();
         let ws: Vec<usize> = (0..N).filter(|&w| pk[w] != 0.0).collect();
         saida.par_iter_mut().enumerate().for_each(|(h, s)| {
@@ -117,15 +218,62 @@ impl<'a> JogoPreflop<'a> {
                 let lin = base + v * N;
                 for &w in &ws {
                     a1 += f64::from(self.t3[lin + w]) * pk[w];
-                    a2 += f64::from(self.te3[lin + w]) * pk[w];
+                    a2 += f64::from(te[lin + w]) * pk[w];
                 }
                 s1 += pj[v] * a1;
                 s2 += pj[v] * a2;
             }
-            let rh = r.map_or(1.0, |r| r[h]);
-            *s = pote * rh * m * s2 - inv * s1;
+            *s = pote * s2 - inv * s1;
         });
     }
+}
+
+/// `x / (x + y)`, a parte do herói na divisão conservativa; com `x + y = 0` (nenhum dos dois
+/// realiza nada) a equity pura `e`, para a soma dos dois continuar fechando.
+#[inline]
+fn parte2(x: f64, y: f64, e: f64) -> f64 {
+    let s = x + y;
+    if s > 0.0 {
+        x / s
+    } else {
+        e
+    }
+}
+
+/// O tensor da divisão conservativa do flop a 3 para o herói com R `rh` contra os adversários com
+/// `rv` e `rw` (na ordem da folha): `t3[h][v][w] · R_h(h) e_h / (R_h(h) e_h + R_v(v) e_v + R_w(w) e_w)`,
+/// com as partes `[e_h, e_v, e_w]` de `eq[idx(h, v, w)]` (a equity a 3 pura se o denominador é
+/// zero). Os três jogadores dividem o mesmo denominador: as partes de cada trio somam 1.
+fn divisao3(t3: &[f32], e3: &Equity3, rh: &[f64], rv: &[f64], rw: &[f64]) -> Vec<f32> {
+    let mut m = vec![0f32; N * N * N];
+    m.par_chunks_mut(N * N).enumerate().for_each(|(h, bloco)| {
+        for v in 0..N {
+            for w in 0..N {
+                let i = idx(h, v, w);
+                let e = &e3.eq[i];
+                let eh = f64::from(e[0]);
+                let x = rh[h] * eh;
+                let tot = x + rv[v] * f64::from(e[1]) + rw[w] * f64::from(e[2]);
+                let parte = if tot > 0.0 { x / tot } else { eh };
+                bloco[v * N + w] = (f64::from(t3[i]) * parte) as f32;
+            }
+        }
+    });
+    m
+}
+
+/// A matriz da divisão conservativa do flop a 2 para o herói com R `rh` contra o adversário com
+/// R `rv`: `m[h * N + v] = q[h][v] · parte2(R_h(h) e, R_v(v) (1 − e), e)`, `e` a equity de h contra v.
+/// A do adversário (`rv` contra `rh`) dá `q[v][h] · (1 − parte)` no mesmo par: as duas partes somam 1.
+fn divisao2(q: &[f64], hu: &EquityHu, rh: &[f64], rv: &[f64]) -> Vec<f64> {
+    let mut m = vec![0.0; N * N];
+    m.par_chunks_mut(N).enumerate().for_each(|(h, linha)| {
+        for (v, x) in linha.iter_mut().enumerate() {
+            let e = hu.eq_f64(h, v);
+            *x = q[h * N + v] * parte2(rh[h] * e, rv[v] * (1.0 - e), e);
+        }
+    });
+    m
 }
 
 fn tabelas3(e3: &Equity3) -> (Vec<f32>, Vec<f32>) {
@@ -203,22 +351,25 @@ impl JogoAbstrato for JogoPreflop<'_> {
                     }
                 } else {
                     // a 3, cada um leva a equity a 3 do pote líquido (sem R: vai ao showdown)
-                    self.pote3(&alc[outros[0]], &alc[outros[1]], liquido, None, 1.0, inv, saida);
+                    self.pote3(&self.te3, &alc[outros[0]], &alc[outros[1]], liquido, inv, saida);
                 }
             }
-            Tipo::Flop { jogadores, realizacao, .. } => {
+            Tipo::Flop { jogadores, .. } => {
+                // o pote depois do rake pós-flop, dividido pelo R de cada par (ou trio) de mãos
+                let liquido = pote * self.rho_folha[folha];
                 let k = jogadores.iter().position(|&p| p == jogador).unwrap();
-                let (fam, papel) = &realizacao[k];
-                let r = self.r(fam, *papel);
-                let outros: Vec<usize> = jogadores.iter().copied().filter(|&p| p != jogador).collect();
+                let outros: Vec<usize> = (0..jogadores.len()).filter(|&i| i != k).collect();
                 if outros.len() == 1 {
-                    let a = mv(&self.qe, &alc[outros[0]]);
-                    let b = mv(&self.q, &alc[outros[0]]);
+                    let o = jogadores[outros[0]];
+                    let a = mv(&self.div2[self.div_folha[folha][k]], &alc[o]);
+                    let b = mv(&self.q, &alc[o]);
                     for h in 0..N {
-                        saida[h] = pote * r[h] * a[h] - inv * b[h];
+                        saida[h] = liquido * a[h] - inv * b[h];
                     }
                 } else {
-                    self.pote3(&alc[outros[0]], &alc[outros[1]], pote, Some(r), self.realizacao.m_multiway, inv, saida);
+                    let (j1, j2) = (jogadores[outros[0]], jogadores[outros[1]]);
+                    let te = &self.div3[self.div3_folha[folha][k]];
+                    self.pote3(te, &alc[j1], &alc[j2], liquido, inv, saida);
                 }
             }
         }

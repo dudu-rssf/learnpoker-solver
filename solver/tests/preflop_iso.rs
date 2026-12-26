@@ -152,8 +152,11 @@ fn tabela_iso() {
         soma_bb100: s.rel.soma_bb100,
         ganho_br_bb100: vec![],
         lacuna_conservacao_bb100: 0.0,
+        lacuna_r1_bb100: 0.0,
+        excesso_realizacao_bb100: 0.0,
         realizacao: BTreeMap::new(),
         r_familias: r.por_familia.clone(),
+        rho_familias: r.rho.clone(),
         m_multiway: r.m_multiway,
         mudanca: None,
         convergiu: None,
@@ -191,7 +194,7 @@ fn cenario_diz_a_rodada_da_mesa() {
     let config = raiz.join("preflop/config/6max-iso-HJ.json");
     let a = arvore("6max-iso-HJ.json");
     let final_mesa = dir.join("realizacao/6max/final");
-    let gravar = |rodada: u32, outra: Option<&str>| {
+    let gravar_com = |rodada: u32, outra: Option<&str>, rho: Option<f64>| {
         std::fs::create_dir_all(&final_mesa).unwrap();
         for fam in familias_da_arvore(&a) {
             let f = FatoresFamilia {
@@ -201,6 +204,7 @@ fn cenario_diz_a_rodada_da_mesa() {
                 eq_flops: [vec![0.0; 169], vec![0.0; 169]],
                 n_flops: 15,
                 exploitability_media_pct: 0.5,
+                rho,
                 avisos: vec![],
                 fonte: Some("solver".into()),
                 hash_config: Some("mesa".into()),
@@ -209,6 +213,7 @@ fn cenario_diz_a_rodada_da_mesa() {
             std::fs::write(final_mesa.join(format!("{fam}.json")), serde_json::to_string(&f).unwrap()).unwrap();
         }
     };
+    let gravar = |rodada: u32, outra: Option<&str>| gravar_com(rodada, outra, Some(0.9));
     gravar(2, None);
     let mut p = ParametrosLaco::producao(config.clone(), raiz, "6max");
     p.ate_rodada = 0;
@@ -241,4 +246,20 @@ fn cenario_diz_a_rodada_da_mesa() {
     gravar(2, Some(&fam));
     let erro = rodar(&p, hu(), Some(tres()), &mut |_| {}).unwrap_err();
     assert!(erro.contains("mistura rodadas"), "{erro}");
+    // o alarme de conservação também vale para o cenário (só a rodada 0): os dois números ficam
+    // na solução e no EV por posição, e com o teto abaixo de qualquer excesso sai o aviso
+    assert_eq!(sol.excesso_realizacao_bb100, sol.lacuna_conservacao_bb100 - sol.lacuna_r1_bb100);
+    assert!(sol.excesso_realizacao_bb100.abs() < 1.0, "{}", sol.excesso_realizacao_bb100);
+    assert!(res.avisos.iter().all(|a| !a.contains("excesso")), "{:?}", res.avisos);
+    assert!((ev.excesso_realizacao_bb100 - (ev.lacuna_com_r_bb100 - ev.lacuna_conservacao_bb100)).abs() < 0.011, "{ev:?}");
+    gravar(3, None);
+    let mut q = p.clone();
+    q.max_excesso_bb100 = -1.0;
+    let alarme = rodar(&q, hu(), Some(tres()), &mut |_| {}).unwrap();
+    assert_eq!(alarme.solves_preflop, 0);
+    assert!(alarme.avisos.iter().any(|a| a.starts_with("r0: excesso de realização")), "{:?}", alarme.avisos);
+    // fatores da mesa sem ρ (medidos antes da divisão conservativa): recusados
+    gravar_com(3, None, None);
+    let erro = rodar(&p, hu(), Some(tres()), &mut |_| {}).unwrap_err();
+    assert!(erro.contains("não têm ρ"), "{erro}");
 }

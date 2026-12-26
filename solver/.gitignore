@@ -6,3 +6,4 @@
 !/preflop/saida/*-folhas.json
 !/preflop/saida/*-ev-posicao.json
 __pycache__/
+/rodada

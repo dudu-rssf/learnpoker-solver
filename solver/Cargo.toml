@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 publish = false
-description = "Solver do LearnPoker: respostas dos puzzles pós-flop e ranges de pré-flop (não é distribuído com o app)"
+description = "Solver do LearnPoker: respostas dos puzzles pós-flop e ranges de pré-flop (roda localmente ou nos workflows preflop.yml e posflop.yml; não é distribuído com o app)"
 
 [lib]
 path = "src/lib.rs"

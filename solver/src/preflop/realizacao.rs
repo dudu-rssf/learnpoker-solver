@@ -131,6 +131,11 @@ pub struct FatoresFamilia {
     pub eq_flops: [Vec<f64>; 2],
     pub n_flops: usize,
     pub exploitability_media_pct: f64,
+    /// ρ: a fração do pote que os dois jogadores levam juntos no spot (o resto é o rake
+    /// pós-flop), média dos flops com o peso de cada um. É o total que a folha de flop divide
+    /// entre os jogadores (`jogo.rs`). Sem ρ (fatores de antes de 26/12/2026) o laço recusa os fatores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rho: Option<f64>,
     pub avisos: Vec<String>,
     /// Procedência, gravada no `final/` pelo laço (o app recusa números sem ela): "solver" (ou
     /// "teste" numa fixture), o hash da config da mesa e a rodada da solução final.
@@ -402,7 +407,41 @@ pub fn medir(s: &SpotRealizacao, flops: &[([u8; 3], f64)], pasta_brutos: &Path) 
     medir_com(s, flops, pasta_brutos, &mut |_| {})
 }
 
-/// R por classe a partir dos brutos, limitado a [0, 2] (com aviso).
+/// ρ do spot a partir dos brutos: em cada flop, `(Σ parte_OOP / Σ peso_OOP + Σ parte_IP / Σ peso_IP) / P`
+/// (a parte média de cada um por par de combos; as duas somas de peso são a mesma, a dos pares sem
+/// carta repetida), na média dos flops com o peso de cada um. Limitado a [0, 1] (com aviso): acima
+/// de 1 os jogadores levariam mais que o pote (até 1e-6 fora, o arredondamento do f32, sem aviso). Os
+/// flops sem peso ficam de fora; sem nenhum, 1.
+pub fn rho_do_spot(s: &SpotRealizacao, flops: &[([u8; 3], f64)], brutos: &[Bruto], avisos: &mut Vec<String>) -> f64 {
+    let p = f64::from(s.pote);
+    let (mut soma, mut peso) = (0f64, 0f64);
+    for ((_, w), b) in flops.iter().zip(brutos) {
+        let (wo, wi): (f64, f64) = (b.oop.peso.iter().sum(), b.ip.peso.iter().sum());
+        if wo <= 0.0 || wi <= 0.0 {
+            continue;
+        }
+        let po: f64 = b.oop.parte.iter().sum();
+        let pi: f64 = b.ip.parte.iter().sum();
+        soma += w * (po / wo + pi / wi) / p;
+        peso += w;
+    }
+    if peso <= 0.0 {
+        avisos.push("sem peso nos flops: ρ = 1".into());
+        return 1.0;
+    }
+    let x = soma / peso;
+    if !(0.0..=1.0).contains(&x) {
+        // sem rake ρ = 1 a menos do arredondamento (o jogo pós-flop é de soma constante e o
+        // postflop-solver devolve o EV em f32): só avisa o que passa do limite de verdade
+        if !(-1e-6..=1.0 + 1e-6).contains(&x) {
+            avisos.push(format!("ρ = {x:.4} fora de [0, 1], limitado"));
+        }
+        return x.clamp(0.0, 1.0);
+    }
+    x
+}
+
+/// R por classe a partir dos brutos, limitado a [0, 2] (com aviso), e o ρ do spot.
 pub fn juntar(s: &SpotRealizacao, flops: &[([u8; 3], f64)], brutos: &[Bruto]) -> FatoresFamilia {
     let p = f64::from(s.pote);
     let mut avisos = Vec::new();
@@ -433,6 +472,7 @@ pub fn juntar(s: &SpotRealizacao, flops: &[([u8; 3], f64)], brutos: &[Bruto]) ->
         }
     }
     let expl = brutos.iter().map(|b| b.exploitability_pct).sum::<f64>() / brutos.len().max(1) as f64;
+    let rho = rho_do_spot(s, flops, brutos, &mut avisos);
     FatoresFamilia {
         familia: s.familia.clone(),
         r,
@@ -440,6 +480,7 @@ pub fn juntar(s: &SpotRealizacao, flops: &[([u8; 3], f64)], brutos: &[Bruto]) ->
         eq_flops,
         n_flops: brutos.len(),
         exploitability_media_pct: expl,
+        rho: Some(rho),
         avisos,
         fonte: None,
         hash_config: None,

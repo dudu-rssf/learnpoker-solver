@@ -488,21 +488,36 @@ pub struct EvPosicao {
     pub rodada: u32,
     /// Por posição, na ordem do pré-flop: (posição, bb/100), 1 casa.
     pub ev_bb100: Vec<(String, f64)>,
-    /// A soma dos EVs mais o rake esperado com R = 1 (o resto do card removal aproximado: com o
-    /// bunching aos pares, uns 0,2 bb/100 no 6-max; zero no heads-up).
+    /// A soma dos EVs mais o rake esperado com R = 1, da mesma estratégia (o resto do card removal
+    /// aproximado: com o bunching aos pares, uns 0,2 bb/100 no 6-max; zero no heads-up).
     pub lacuna_conservacao_bb100: f64,
+    /// A soma dos EVs com o R desta solução (os `ev_bb100`, sem arredondar) mais o rake esperado,
+    /// o dos all-ins e o pós-flop do modelo (bb/100).
+    pub lacuna_com_r_bb100: f64,
+    /// `lacuna_com_r_bb100 − lacuna_conservacao_bb100`: o valor que o R cria ou destrói, sem o
+    /// erro do card removal. Perto de zero com a divisão conservativa do flop (a rodada 1 do
+    /// 6-max, antes dela, dava +134); acima de 1 bb/100 em módulo a rodada não converge e o
+    /// `publicar_release.py` recusa a release.
+    pub excesso_realizacao_bb100: f64,
 }
 
 pub fn ev_por_posicao(a: &Arvore, sol: &SolucaoPreflop, hu: &EquityHu, tres: Option<&Equity3>) -> Result<EvPosicao, String> {
     let r = sol.realizacao();
+    let e = sol.estrategia();
     let j = JogoPreflop::novo(a, hu, tres, &r)?;
-    let v = super::cfr::valores(&j, &sol.estrategia());
+    let v = super::cfr::valores(&j, &e);
+    let p = super::jogo::prob_folhas(&j, &e);
+    let com_r = 100.0 * (v.iter().sum::<f64>() + super::pontofixo::rake_esperado(&j, &p));
+    // a lacuna com R = 1 da mesma estratégia, refeita aqui (a conta é a da solução, `excesso_realizacao`)
+    let lacuna = super::pontofixo::lacuna_conservacao(a, hu, tres, &e)?;
     Ok(EvPosicao {
         formato: a.config.formato.clone(),
         fonte: "solver".into(),
         hash_config: sol.hash_config.clone(),
         rodada: sol.rodada_da_tabela(),
         ev_bb100: a.config.posicoes.iter().zip(&v).map(|(p, x)| (p.clone(), casas(100.0 * x, 1))).collect(),
-        lacuna_conservacao_bb100: casas(sol.lacuna_conservacao_bb100, 2),
+        lacuna_conservacao_bb100: casas(lacuna, 2),
+        lacuna_com_r_bb100: casas(com_r, 2),
+        excesso_realizacao_bb100: casas(com_r - lacuna, 2),
     })
 }

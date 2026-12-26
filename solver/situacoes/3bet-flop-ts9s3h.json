@@ -1,0 +1,72 @@
+{
+  "id": "3bet-flop-ts9s3h",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet fora de posição",
+    "pote 3-betado",
+    "board molhado"
+  ],
+  "formato": "6max",
+  "oop": "SB",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "BTN raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "SB raise",
+          "bb": 10
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 21.0,
+  "stack_bb": 90.0,
+  "board": "Ts9s3h",
+  "ranges": {
+    "oop": "TT+,AQs+,AKo,A5s-A4s,KQs,76s,65s",
+    "ip": "JJ-99,AQs-AJs,AQo,KJs+,QJs,JTs,T9s,98s,A5s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "33%, 75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%",
+        "aumentos": "3x"
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

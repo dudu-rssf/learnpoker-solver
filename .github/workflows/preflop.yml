@@ -476,8 +476,19 @@ jobs:
           else
             msg="a rodada $rod não convergiu: rode a rodada $((rod + 1)) com run_anterior = $GITHUB_RUN_ID"
           fi
+          # o alarme de conservação (26/12/2026): o excesso de realização é a lacuna com o R da rodada
+          # menos a da mesma estratégia com R = 1 (tira o erro do card removal); acima de 1 bb/100 em
+          # módulo a rodada não converge e o publicar_release.py recusa a release
+          exc=$(jq -r .excesso_realizacao_bb100 "$f"); lac=$(jq -r .lacuna_conservacao_bb100 "$f"); lac1=$(jq -r .lacuna_r1_bb100 "$f")
+          for x in "$exc" "$lac" "$lac1"; do
+            [[ "$x" =~ ^-?[0-9.eE+-]+$ ]] || { echo "::error::$f sem o excesso de realização e as lacunas"; exit 1; }
+          done
+          if awk -v x="$exc" 'BEGIN { exit !(x > 1 || x < -1) }'; then
+            msg="$msg (excesso de realização $exc bb/100, acima de 1: o R está criando ou destruindo valor; a release será recusada)"
+            echo "::warning::excesso de realização da solução final: $exc bb/100"
+          fi
           echo "$msg"
-          { echo '### Critério de parada'; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Critério de parada'; echo "$msg"; echo "Excesso de realização: $exc bb/100 (lacuna $lac com o R da rodada, $lac1 com R = 1)"; } >> "$GITHUB_STEP_SUMMARY"
       # o estado e a solução sobem logo depois do pré-flop: os cenários e a exportação vêm depois
       # e não podem fazer a rodada se perder
       - name: Empacotar o estado
@@ -507,6 +518,23 @@ jobs:
           mkdir -p ../ranges
           ./bin/preflop-exportar --config "preflop/config/$FORMATO.json" --destino ../ranges --flops 15 | tee -a "$GITHUB_STEP_SUMMARY"
           ls -la ../ranges
+      # o excesso de realização do EV por posição (a lacuna com o R menos a com R = 1, da mesma
+      # estratégia): perto de zero com a divisão conservativa; acima de 1 bb/100 a release é recusada
+      - name: Excesso de realização
+        run: |
+          set -euo pipefail
+          f="preflop/saida/${FORMATO}-ev-posicao.json"
+          exc=$(jq -r .excessoRealizacaoBb100 "$f"); lac=$(jq -r .lacunaConservacaoBb100 "$f"); lacr=$(jq -r .lacunaComRBb100 "$f")
+          for x in "$exc" "$lac" "$lacr"; do
+            [[ "$x" =~ ^-?[0-9.eE+-]+$ ]] || { echo "::error::$f sem o excesso de realização e as lacunas"; exit 1; }
+          done
+          soma=$(jq -r '[.evBb100[][1]] | add' "$f")
+          msg="excesso de realização $exc bb/100 (lacuna $lacr com o R e $lac com R = 1; soma dos EVs $soma bb/100)"
+          if awk -v x="$exc" 'BEGIN { exit !(x > 1 || x < -1) }'; then
+            echo "::warning::$msg: acima de 1 bb/100"
+          fi
+          echo "$msg"
+          { echo '### Excesso de realização'; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Nível 3 (EV por posição e R final por família)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -578,6 +606,22 @@ jobs:
           set -o pipefail
           mkdir -p ../ranges
           ./bin/preflop-exportar --config "preflop/config/$CENARIO.json" --destino ../ranges --flops 15 | tee -a "$GITHUB_STEP_SUMMARY"
+      # o alarme de conservação do cenário (a rodada 0 dele, com o R final da mesa): o mesmo teto
+      # da mesa; acima dele o publicar_release.py recusa a release
+      - name: Excesso de realização do cenário
+        run: |
+          set -euo pipefail
+          f="preflop/saida/${CENARIO}-final.json"
+          exc=$(jq -r .excesso_realizacao_bb100 "$f"); lac=$(jq -r .lacuna_conservacao_bb100 "$f"); lac1=$(jq -r .lacuna_r1_bb100 "$f")
+          for x in "$exc" "$lac" "$lac1"; do
+            [[ "$x" =~ ^-?[0-9.eE+-]+$ ]] || { echo "::error::$f sem o excesso de realização e as lacunas"; exit 1; }
+          done
+          msg="$CENARIO: excesso de realização $exc bb/100 (lacuna $lac com o R e $lac1 com R = 1)"
+          if awk -v x="$exc" 'BEGIN { exit !(x > 1 || x < -1) }'; then
+            echo "::warning::$msg: acima de 1 bb/100, a release será recusada"
+          fi
+          echo "$msg"
+          { echo '### Excesso de realização do cenário'; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Solução do cenário
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

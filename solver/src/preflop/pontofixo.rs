@@ -33,6 +33,12 @@ pub const MAX_DELTA_CLASSE: f64 = 0.10;
 pub const EV_INDIFERENTE_BB: f64 = 0.05;
 /// O Δ do range do critério antigo (só no relatório).
 pub const MAX_DELTA_RANGE: f64 = 0.01;
+/// Alarme de conservação (26/12/2026): acima deste |excesso de realização| a rodada não converge.
+/// O excesso é a lacuna com o R da solução menos a lacuna da mesma estratégia com R = 1
+/// (`excesso_realizacao`): a diferença tira o erro do card removal aproximado, que não vem do R
+/// (uns 0,3 bb/100 no 6-max e mais no 9-max, com o bunching aos pares), e sobra o valor que o R
+/// cria ou destrói. Com a divisão conservativa do flop fica perto de zero.
+pub const MAX_EXCESSO_BB100: f64 = 1.0;
 
 /// Caminho da raiz até a folha: (nó, ação) em ordem.
 fn caminho(a: &Arvore, folha: usize) -> Vec<(usize, usize)> {
@@ -226,6 +232,17 @@ pub fn mudanca_com_ev(
 /// O critério de parada: média por nó ≤ 0,02 e a maior mudança das mãos não indiferentes ≤ 0,10.
 pub fn convergiu(m: &Mudanca) -> bool {
     m.max_media_no <= MAX_MEDIA_NO && m.max_classe_decidida <= MAX_DELTA_CLASSE
+}
+
+/// O excesso de realização dentro do teto (`teto`, em produção `MAX_EXCESSO_BB100`). NaN não passa.
+pub fn excesso_dentro(excesso_bb100: f64, teto: f64) -> bool {
+    excesso_bb100.abs() <= teto
+}
+
+/// O critério de parada com o alarme de conservação: a estratégia parou de mudar e o R da
+/// rodada não cria nem destrói mais que `teto` bb/100.
+pub fn convergiu_com_alarme(m: &Mudanca, excesso_bb100: f64, teto: f64) -> bool {
+    convergiu(m) && excesso_dentro(excesso_bb100, teto)
 }
 
 fn primeiro_raise(a: &Arvore, i: usize) -> Option<Acao> {
@@ -425,14 +442,25 @@ pub struct SolucaoPreflop {
     pub iteracoes: u32,
     pub soma_bb100: f64,
     pub ganho_br_bb100: Vec<f64>,
-    /// Soma dos EVs da raiz mais o rake esperado, com R = 1 e esta estratégia (bb/100): o erro do
-    /// card removal aproximado com mais de dois jogadores (o bunching aos pares, em `cfr.rs`;
-    /// zero no heads-up). O rake usa a probabilidade das folhas vista do jogador 0 (`prob_folhas`).
+    /// Soma dos EVs da raiz mais o rake esperado (dos all-ins e o pós-flop do modelo, `1 − ρ` do
+    /// pote de cada folha de flop), com o R desta solução e esta estratégia (bb/100). Com a
+    /// divisão conservativa do flop sobra o erro do card removal aproximado com mais de dois
+    /// jogadores (o bunching aos pares, em `cfr.rs`; zero no heads-up). Até 26/12/2026 era
+    /// medida com R = 1. O rake usa a probabilidade das folhas vista do jogador 0 (`prob_folhas`).
     pub lacuna_conservacao_bb100: f64,
+    /// A mesma lacuna, da mesma estratégia, com R = 1 (só o card removal aproximado).
+    pub lacuna_r1_bb100: f64,
+    /// `lacuna_conservacao_bb100 − lacuna_r1_bb100`: o valor que o R cria ou destrói. Acima de
+    /// `MAX_EXCESSO_BB100` em módulo a rodada não converge e a release não sai.
+    pub excesso_realizacao_bb100: f64,
     /// De onde veio o R de cada família.
     pub realizacao: BTreeMap<String, String>,
-    /// O R usado, `[OOP, IP]` por família, e o m do pote a 3 (a exportação refaz o jogo com eles).
+    /// O R usado, `[OOP, IP]` por família, o ρ de cada família e o m do pote a 3 (a exportação
+    /// refaz o jogo com eles). Família sem ρ: 1.
     pub r_familias: BTreeMap<String, [Vec<f64>; 2]>,
+    /// Obrigatório: uma solução de antes da divisão conservativa (sem ρ) é de outro jogo e a
+    /// exportação a recusa em vez de refazer o jogo com ρ = 1.
+    pub rho_familias: BTreeMap<String, f64>,
     pub m_multiway: f64,
     pub mudanca: Option<Mudanca>,
     pub convergiu: Option<bool>,
@@ -458,7 +486,7 @@ impl SolucaoPreflop {
     }
 
     pub fn realizacao(&self) -> Realizacao {
-        Realizacao { por_familia: self.r_familias.clone(), m_multiway: self.m_multiway }
+        Realizacao { por_familia: self.r_familias.clone(), rho: self.rho_familias.clone(), m_multiway: self.m_multiway }
     }
 }
 
@@ -467,27 +495,58 @@ pub fn ler_solucao(caminho: &Path) -> Result<SolucaoPreflop, String> {
     serde_json::from_str(&texto).map_err(|e| format!("{}: {e}", caminho.display()))
 }
 
-/// Soma dos EVs da raiz mais o rake esperado dos all-ins, com R = 1, em bb/100.
+/// Soma dos EVs da raiz mais o rake esperado dos all-ins, com R = 1, em bb/100 (só o card
+/// removal aproximado: com R = 1 e ρ = 1 não há rake pós-flop).
 pub fn lacuna_conservacao(a: &Arvore, hu: &EquityHu, tres: Option<&Equity3>, e: &Estrategia) -> Result<f64, String> {
     lacuna_conservacao_modelo(a, hu, tres, e, true)
 }
 
-/// A lacuna de conservação com o bunching ligado ou desligado (`false`: o modelo de pares de
-/// antes, `JogoPreflop::sem_bunching`; os testes medem que o critério reprova sem ele).
+/// A lacuna com R = 1 e o bunching ligado ou desligado (`false`: o modelo de pares de antes,
+/// `JogoPreflop::sem_bunching`; os testes medem que o critério reprova sem ele).
 pub fn lacuna_conservacao_modelo(a: &Arvore, hu: &EquityHu, tres: Option<&Equity3>, e: &Estrategia, bunching: bool) -> Result<f64, String> {
-    let r = constante(a, 1.0, 1.0);
-    let j = JogoPreflop::novo(a, hu, tres, &r)?;
+    lacuna_conservacao_com(a, hu, tres, e, &constante(a, 1.0, 1.0), bunching)
+}
+
+/// A lacuna com o R `r` e a com R = 1, da mesma estratégia (bb/100): `(lacuna_r, lacuna_r1)`.
+/// O excesso de realização é `lacuna_r − lacuna_r1`.
+pub fn excesso_realizacao(a: &Arvore, hu: &EquityHu, tres: Option<&Equity3>, e: &Estrategia, r: &Realizacao) -> Result<(f64, f64), String> {
+    Ok((lacuna_conservacao_com(a, hu, tres, e, r, true)?, lacuna_conservacao(a, hu, tres, e)?))
+}
+
+/// A conferência de conservação com o R `r` (o da rodada, desde 26/12/2026): soma dos EVs da raiz
+/// mais o rake esperado, o dos all-ins e o pós-flop do modelo (`1 − ρ` do pote em cada folha de
+/// flop), em bb/100. Com a divisão conservativa do flop sobra só o card removal aproximado;
+/// positiva e grande quer dizer que o jogo cria valor (com o R aplicado a cada lado sozinho, a
+/// rodada 1 do 6-max dava +134).
+pub fn lacuna_conservacao_com(
+    a: &Arvore,
+    hu: &EquityHu,
+    tres: Option<&Equity3>,
+    e: &Estrategia,
+    r: &Realizacao,
+    bunching: bool,
+) -> Result<f64, String> {
+    let j = JogoPreflop::novo(a, hu, tres, r)?;
     let j = if bunching { j } else { j.sem_bunching() };
     let soma: f64 = valores(&j, e).iter().sum();
     let p = prob_folhas(&j, e);
-    let rake: f64 = a
-        .folhas
+    Ok(100.0 * (soma + rake_esperado(&j, &p)))
+}
+
+/// Rake esperado do jogo com a probabilidade `p` de cada folha (bb por mão): o dos all-ins e o
+/// pós-flop do modelo, `(1 − ρ) · pote` em cada folha de flop.
+pub fn rake_esperado(j: &JogoPreflop, p: &[f64]) -> f64 {
+    let a = j.arvore;
+    a.folhas
         .iter()
-        .zip(&p)
-        .filter(|(f, _)| matches!(f.tipo, Tipo::AllIn { .. }))
-        .map(|(f, pr)| pr * rake_allin(&a.config, f.pote) / 10.0)
-        .sum();
-    Ok(100.0 * (soma + rake))
+        .enumerate()
+        .zip(p)
+        .map(|((k, f), pr)| match f.tipo {
+            Tipo::AllIn { .. } => pr * rake_allin(&a.config, f.pote) / 10.0,
+            Tipo::Flop { .. } => pr * (1.0 - j.rho_folha(k)) * f64::from(f.pote) / 10.0,
+            Tipo::Fold { .. } => 0.0,
+        })
+        .sum()
 }
 
 #[derive(Debug, Clone)]
@@ -519,6 +578,9 @@ pub struct ParametrosLaco {
     /// Um spot cujos ranges mudaram no máximo isto por classe fica com os da rodada anterior
     /// (os solves pós-flop são reaproveitados).
     pub tolerancia_spot: f64,
+    /// Teto do |excesso de realização| (bb/100): `MAX_EXCESSO_BB100` na produção (os testes
+    /// baixam para ver o alarme disparar).
+    pub max_excesso_bb100: f64,
 }
 
 impl ParametrosLaco {
@@ -552,6 +614,7 @@ impl ParametrosLaco {
             base,
             m_multiway: 1.0,
             tolerancia_spot: 0.02,
+            max_excesso_bb100: MAX_EXCESSO_BB100,
         }
     }
 }
@@ -580,6 +643,8 @@ fn hash_realizacao(r: &Realizacao) -> Vec<u8> {
         for x in o.iter().chain(i) {
             v.extend_from_slice(&x.to_bits().to_le_bytes());
         }
+        // ρ de cada família (1 sem ρ medido), desde a divisão conservativa
+        v.extend_from_slice(&r.rho(fam).to_bits().to_le_bytes());
     }
     v.extend_from_slice(&r.m_multiway.to_bits().to_le_bytes());
     v
@@ -629,7 +694,9 @@ impl Contexto<'_> {
         res: &mut ResultadoLaco,
     ) -> Result<(SolucaoPreflop, PathBuf), String> {
         let caminho = self.caminho_solucao(nome);
-        let mut desc = format!("preflop-v2|{}|{}|{}|", self.hash_config, self.p.max_iter, self.p.alvo_bb100).into_bytes();
+        // v3: a folha de flop com a divisão conservativa (26/12/2026); uma solução v2 com o mesmo
+        // R é de outro jogo e não pode ser reaproveitada
+        let mut desc = format!("preflop-v3|{}|{}|{}|", self.hash_config, self.p.max_iter, self.p.alvo_bb100).into_bytes();
         desc.extend(hash_realizacao(r));
         let hash = format!("{:016x}", fnv1a64(&desc));
         if let Ok(mut s) = ler_solucao(&caminho) {
@@ -643,6 +710,7 @@ impl Contexto<'_> {
                     gravar_json(&caminho, &s)?;
                     s = ler_solucao(&caminho)?;
                 }
+                self.alarme(nome, &s, log, res);
                 return Ok((s, caminho));
             }
         }
@@ -651,7 +719,7 @@ impl Contexto<'_> {
         let (e, rel) = resolver_com(&j, self.p.max_iter, self.p.alvo_bb100, &self.travas, &mut |t, soma| {
             log(&format!("  iteração {t}: soma {soma:.3} bb/100"));
         });
-        let lacuna = lacuna_conservacao(&self.a, self.hu, self.tres, &e)?;
+        let (lacuna, lacuna_r1) = excesso_realizacao(&self.a, self.hu, self.tres, &e, r)?;
         res.solves_preflop += 1;
         let s = SolucaoPreflop {
             formato: self.a.config.formato.clone(),
@@ -663,8 +731,11 @@ impl Contexto<'_> {
             soma_bb100: rel.soma_bb100,
             ganho_br_bb100: rel.ganho_br_por_jogador_bb100.clone(),
             lacuna_conservacao_bb100: lacuna,
+            lacuna_r1_bb100: lacuna_r1,
+            excesso_realizacao_bb100: lacuna - lacuna_r1,
             realizacao: origem.clone(),
             r_familias: r.por_familia.clone(),
+            rho_familias: r.rho.clone(),
             m_multiway: r.m_multiway,
             mudanca: None,
             convergiu: None,
@@ -673,13 +744,29 @@ impl Contexto<'_> {
             estrategia: e.por_no,
         };
         log(&format!(
-            "{nome}: {} iterações, {:.1} s, soma {:.3} bb/100, lacuna de conservação {:+.3} bb/100",
-            s.iteracoes, rel.segundos, s.soma_bb100, s.lacuna_conservacao_bb100
+            "{nome}: {} iterações, {:.1} s, soma {:.3} bb/100, lacuna de conservação {:+.3} bb/100 com o R da rodada e {:+.3} com R = 1: excesso de realização {:+.3} bb/100",
+            s.iteracoes, rel.segundos, s.soma_bb100, s.lacuna_conservacao_bb100, s.lacuna_r1_bb100, s.excesso_realizacao_bb100
         ));
         gravar_json(&caminho, &s)?;
         // o que segue usa a solução como foi lida do arquivo (o f64 do serde_json pode não voltar
         // igual no último bit), para a retomada dar os mesmos bytes
-        Ok((ler_solucao(&caminho)?, caminho))
+        let s = ler_solucao(&caminho)?;
+        self.alarme(nome, &s, log, res);
+        Ok((s, caminho))
+    }
+
+    /// O alarme de conservação de toda solução (as rodadas, a amortecida e a rodada 0 de um
+    /// cenário): excesso acima do teto vai para o log e para os avisos. A rodada não converge
+    /// (`convergiu_com_alarme`) e o `publicar_release.py` recusa a release.
+    fn alarme(&self, nome: &str, s: &SolucaoPreflop, log: &mut dyn FnMut(&str), res: &mut ResultadoLaco) {
+        if !excesso_dentro(s.excesso_realizacao_bb100, self.p.max_excesso_bb100) {
+            let msg = format!(
+                "{nome}: excesso de realização {:+.3} bb/100 (lacuna {:+.3} com o R e {:+.3} com R = 1), acima de {}: o R está criando ou destruindo valor",
+                s.excesso_realizacao_bb100, s.lacuna_conservacao_bb100, s.lacuna_r1_bb100, self.p.max_excesso_bb100
+            );
+            log(&msg);
+            res.avisos.push(msg);
+        }
     }
 
     /// Spots das famílias medidas a partir de uma solução; reaproveita os anteriores que não
@@ -780,14 +867,20 @@ fn montar_r(
     let mut r = semente(a);
     r.m_multiway = m;
     let mut origem = BTreeMap::new();
+    // o ρ vem junto com o R: sem ele a folha não sabe quanto do pote dividir
+    let rho = |f: &FatoresFamilia, fam: &str| -> Result<f64, String> {
+        f.rho.ok_or_else(|| format!("os fatores da família {fam} não têm ρ (medidos antes da divisão conservativa): meça a família de novo com este código"))
+    };
     for fam in familias_da_arvore(a) {
         if let Some(f) = medidas.get(&fam) {
             r.por_familia.insert(fam.clone(), f.r.clone());
+            r.rho.insert(fam.clone(), rho(f, &fam)?);
             origem.insert(fam, rotulo.to_string());
         } else if nomes_medidos.contains(&fam) {
             origem.insert(fam, "semente".to_string());
         } else if let Some(f) = base.get(&fam) {
             r.por_familia.insert(fam.clone(), f.r.clone());
+            r.rho.insert(fam.clone(), rho(f, &fam)?);
             origem.insert(fam, "base".to_string());
         } else {
             return Err(format!("a família {fam} não é medida neste formato e falta na base"));
@@ -870,7 +963,9 @@ pub fn rodar(p: &ParametrosLaco, hu: &EquityHu, tres: Option<&Equity3>, log: &mu
         let e_nova = nova.estrategia();
         let evs: BTreeMap<usize, Vec<Vec<f64>>> = ctx.curados.iter().map(|&i| (i, ev_por_acao(&j, &e_nova, i))).collect();
         let m = mudanca_com_ev(a, &sol.estrategia(), &e_nova, &ctx.curados, &evs);
-        let ok = convergiu(&m);
+        // o alarme de conservação: com o R desta rodada o jogo não pode criar (nem destruir) valor;
+        // o aviso já saiu em `solucao`
+        let ok = convergiu_com_alarme(&m, nova.excesso_realizacao_bb100, p.max_excesso_bb100);
         log(&format!(
             "rodada {n}: maior média por nó {:.4} ({}), maior mudança das mãos não indiferentes {:.4} ({} {}); maior por classe {:.4} ({} {}), do range {:.4} ({}): {}",
             m.max_media_no,
@@ -921,6 +1016,10 @@ pub fn rodar(p: &ParametrosLaco, hu: &EquityHu, tres: Option<&Equity3>, log: &mu
                         g.r[k][h] = 0.5 * (f.r[k][h] + o.r[k][h]);
                     }
                 }
+                g.rho = match (f.rho, o.rho) {
+                    (Some(x), Some(y)) => Some(0.5 * (x + y)),
+                    _ => None,
+                };
                 g.avisos.push(format!("R = média das rodadas {} e {}", p.ate_rodada - 1, p.ate_rodada));
                 media.insert(fam.clone(), g);
             }

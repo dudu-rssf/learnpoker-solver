@@ -5,7 +5,9 @@ use solver_learnpoker::preflop::equity::carta;
 use solver_learnpoker::preflop::flops::{
     combos_do_range, equity_no_flop, flops_canonicos, subconjunto, texto_flop, TOTAL_FLOPS,
 };
-use solver_learnpoker::preflop::realizacao::{medir, range_para_solver, ArvoreRealizacao, FatoresFamilia, SpotRealizacao};
+use solver_learnpoker::preflop::realizacao::{
+    medir, range_para_solver, rho_do_spot, ArvoreRealizacao, Bruto, FatoresFamilia, SomaClasses, SpotRealizacao,
+};
 use std::path::{Path, PathBuf};
 
 // Ranges provisórios do `medir.rs` (só para medir; os de verdade saem do pré-flop).
@@ -245,4 +247,85 @@ fn nao_cabe() {
     assert!(e.starts_with("não cabe"), "{e}");
     // nada gravado: a próxima execução com memória suficiente resolve do zero
     assert!(std::fs::read_dir(&p).map(|d| d.count() == 0).unwrap_or(true));
+}
+
+/// Um lado do bruto com as somas espalhadas por três classes (só as somas contam para o ρ).
+fn lado(parte: f64, peso: f64) -> SomaClasses {
+    let mut c = SomaClasses { parte: vec![0.0; 169], eq: vec![0.0; 169], peso: vec![0.0; 169] };
+    for (k, f) in [(0usize, 0.5), (40, 0.3), (168, 0.2)] {
+        c.parte[k] = f * parte;
+        c.peso[k] = f * peso;
+    }
+    c
+}
+
+fn bruto(oop: (f64, f64), ip: (f64, f64)) -> Bruto {
+    Bruto {
+        hash: String::new(),
+        familia: "TESTE".into(),
+        flop: String::new(),
+        iteracoes: 0,
+        exploitability_pct: 0.0,
+        segundos: 0.0,
+        memoria_gb: 0.0,
+        memoria_comprimida_gb: 0.0,
+        comprimida: false,
+        pico_ram_gb: 0.0,
+        oop: lado(oop.0, oop.1),
+        ip: lado(ip.0, ip.1),
+    }
+}
+
+/// ρ com somas de peso diferentes nos dois lados (cada um dividido pela sua), na média ponderada
+/// dos flops; o flop sem peso fica de fora; acima de 1 é limitado com aviso; sem peso nenhum, 1.
+#[test]
+fn rho_do_spot_conta() {
+    let s = spot_teste(ArvoreRealizacao::sem_apostas(), 0.05, 1e9); // pote 55
+    let f = |w: f64| (flop("Kh7d2c"), w);
+    // flop 1: 60/2 + 72/4 = 48; flop 2: 10/0,5 + 90/3 = 50; flop 3 sem peso de um lado
+    let brutos = vec![bruto((60.0, 2.0), (72.0, 4.0)), bruto((10.0, 0.5), (90.0, 3.0)), bruto((99.0, 0.0), (99.0, 1.0))];
+    let mut avisos = Vec::new();
+    let rho = rho_do_spot(&s, &[f(1.0), f(3.0), f(5.0)], &brutos, &mut avisos);
+    let esperado = (48.0 / 55.0 + 3.0 * 50.0 / 55.0) / 4.0;
+    assert!((rho - esperado).abs() < 1e-12, "{rho} contra {esperado}");
+    assert!((rho - 0.9).abs() < 1e-12);
+    assert!(avisos.is_empty(), "{avisos:?}");
+    // acima do pote: limitado a 1, com aviso
+    let rho = rho_do_spot(&s, &[f(1.0)], &[bruto((40.0, 1.0), (30.0, 1.0))], &mut avisos);
+    assert_eq!(rho, 1.0);
+    assert!(avisos.iter().any(|a| a.contains("fora de [0, 1]")), "{avisos:?}");
+    // sem peso nenhum: 1, com aviso
+    let mut avisos = Vec::new();
+    assert_eq!(rho_do_spot(&s, &[f(1.0)], &[bruto((1.0, 0.0), (1.0, 0.0))], &mut avisos), 1.0);
+    assert!(avisos.iter().any(|a| a.contains("sem peso")), "{avisos:?}");
+}
+
+/// ρ num spot com apostas: o jogo pós-flop é de soma constante em cada folha (o pote menos o
+/// rake), então sem rake ρ = 1 qualquer que seja a estratégia; com 5% sem teto o rake sai do
+/// pote final, maior que o do flop quando há aposta, e ρ fica abaixo de 0,95. Os fatores guardam o
+/// ρ dos brutos.
+#[test]
+fn rho_com_apostas() {
+    let flops = vec![(flop("9h8h6c"), 1.0)];
+    // stack curto (SPR perto de 1): a árvore com apostas fica pequena; a soma constante vale para
+    // qualquer estratégia, então poucas iterações bastam
+    let spot = |taxa: f64, teto: f64| SpotRealizacao {
+        stack: 80,
+        max_iteracoes: 20,
+        ..spot_teste(ArvoreRealizacao::p6(), taxa, teto)
+    };
+    let s0 = spot(0.0, 0.0);
+    let sem_rake = medir(&s0, &flops, &pasta("rho-apostas-0")).unwrap();
+    let mut avisos = Vec::new();
+    let rho0 = rho_do_spot(&s0, &flops, &sem_rake.brutos, &mut avisos);
+    println!("com apostas, sem rake: ρ = 1 {:+.3e}", rho0 - 1.0);
+    assert!((rho0 - 1.0).abs() < 1e-6, "{rho0}");
+    assert_eq!(sem_rake.fatores.rho, Some(rho0));
+    let s = spot(0.05, 1e9);
+    let com_rake = medir(&s, &flops, &pasta("rho-apostas-5")).unwrap();
+    let rho5 = rho_do_spot(&s, &flops, &com_rake.brutos, &mut avisos);
+    println!("com apostas, 5% sem teto: ρ = {rho5:.6}");
+    assert!(rho5 < 0.95 - 1e-3 && rho5 > 0.5, "{rho5}");
+    assert_eq!(com_rake.fatores.rho, Some(rho5));
+    assert!(avisos.is_empty(), "{avisos:?}");
 }

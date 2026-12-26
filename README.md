@@ -1,15 +1,17 @@
-# Solver de pré-flop do LearnPoker
+# Solver do LearnPoker (pré-flop e pós-flop)
 
-Código que calcula os ranges de pré-flop de cash game (6-max e 9-max, 100 bb, com rake) usados num app de treino de poker. Os números que ele gera (frequência de cada ação por mão, EV por ação e por posição) alimentam as lições e os exercícios do app; o app em si não está neste repositório.
+Código que calcula os ranges de pré-flop de cash game (6-max e 9-max, 100 bb, com rake) usados num app de treino de poker e, com esses ranges, as respostas dos exercícios de pós-flop (puzzles). Os números que ele gera (frequência de cada ação por mão, EV por ação e por posição) alimentam as lições e os exercícios do app; o app em si não está neste repositório.
 
 ## O que tem aqui
 
 - `solver/src/preflop/`: árvore de ações, CFR do pré-flop, valor das folhas com rake e realização de equity, laço de ponto fixo entre o pré-flop e a realização medida no pós-flop, divisão da rodada em partes e exportação das tabelas.
-- `solver/src/bin/`: os comandos do pré-flop (`preflop-equity`, `preflop-arvore`, `preflop-resolver`, `preflop-realizacao`, `preflop-exportar`, `medir-realizacao`) e os do pós-flop dos exercícios (`gerar`, `medir`, `conferir`); o resto de `solver/src/` é a parte do pós-flop.
+- `solver/src/bin/`: os comandos do pré-flop (`preflop-equity`, `preflop-arvore`, `preflop-resolver`, `preflop-realizacao`, `preflop-exportar`, `preflop-linha`, `medir-realizacao`) e os do pós-flop dos exercícios (`gerar`, `medir`, `conferir`); o resto de `solver/src/` é a parte do pós-flop.
 - `solver/preflop/config/`: as configs dos formatos, dos cenários contra perfil declarado (isolamento de limper e squeeze contra cold caller) e de teste.
 - `solver/tests/`: os testes do `cargo test`, entre eles o push/fold heads-up contra um equilíbrio resolvido à parte em numpy (`preflop/validacao/pushfold.py`) e contra os agregados do Nash publicado pelo HoldemResources.net.
+- `solver/situacoes/`: as situações de pós-flop dos puzzles (um spot por arquivo: histórico desde o pré-flop, board, árvore de apostas, ranges e pontos de decisão) e `ranges_da_origem.py`, que dá a um turn ou river os ranges com que os jogadores chegam lá no solve da rua anterior.
 - `solver/preflop/validacao/`: conferências em Python das tabelas exportadas (sanidade, comparação com números agregados publicados, sensibilidade).
 - `.github/workflows/preflop.yml` e `solver/nuvem/estado.sh`: a rodada de produção no GitHub Actions e o empacotamento do estado entre rodadas; `solver/nuvem/publicar_release.py` (e os testes dele em `solver/nuvem/testes/`): a publicação das tabelas como release, rodada pelo dono.
+- `.github/workflows/posflop.yml` e `solver/nuvem/posflop.py` (testes em `solver/nuvem/testes/`): os puzzles de pós-flop no GitHub Actions, com os ranges de uma execução do pré-flop; `solver/nuvem/familias.json` agrupa as situações por família de puzzle.
 
 O pós-flop usa o [postflop-solver](https://github.com/b-inary/postflop-solver) (AGPL-3.0-or-later), fixado num commit no `Cargo.toml`.
 
@@ -38,7 +40,15 @@ Cada rodada se divide em até 20 partes paralelas de no máximo 5 h estimadas; o
 
 O estado que passa de uma rodada para a outra (`estado.tgz`) leva um manifesto com o formato, a rodada, o commit e um hash do código do crate. Ao abrir, `solver/nuvem/estado.sh` só aceita arquivos de `saida/` e `realizacao/` (sem link, sem caminho absoluto, sem `..`) e recusa estado gerado por outro código, a não ser com a opção `aceitar_outro_codigo`. Antes de baixar, o workflow confere pela API que a execução de origem é deste workflow, disparada à mão no branch padrão e concluída com sucesso.
 
-Permissões: o token do workflow tem `contents: read` em todos os jobs e, só no job que baixa o estado de outra execução, também `actions: read`; não há segredo e as actions são fixadas pelo SHA do commit. O workflow não publica nada. Os artifacts ficam públicos, como os logs, e o GitHub apaga os do resultado (estado, soluções, tabelas) depois de 90 dias e os intermediários (binários, partes) depois de 7; a versão publicada das tabelas é a release.
+Permissões: nos dois workflows, o token tem `contents: read` em todos os jobs e, só no job que baixa artifacts de outra execução (o estado da rodada anterior no pré-flop, as folhas e a solução do pré-flop no pós-flop), também `actions: read`; não há segredo e as actions são fixadas pelo SHA do commit. Os workflows não publicam nada. Os artifacts ficam públicos, como os logs, e o GitHub apaga os do resultado (estado, soluções, tabelas) depois de 90 dias e os intermediários (binários, partes) depois de 7; a versão publicada das tabelas é a release.
+
+## Puzzles de pós-flop
+
+Depois de uma execução do pré-flop: Actions → posflop → Run workflow, com `run_preflop` = o run-id dela (o número no fim da URL `.../actions/runs/<run-id>`), o formato, a seleção (`todas`, ou famílias de `solver/nuvem/familias.json` e ids de situação separados por vírgula; as situações de origem entram sozinhas) e o número de partes (até 20).
+
+O workflow confere pela API que a execução do pré-flop é do `preflop.yml`, disparada à mão no branch padrão, concluída com sucesso e de um commit do branch padrão; baixa dela as folhas (os ranges de cada linha do pré-flop que chega ao flop) e a solução final; dá a cada flop os ranges da linha do pré-flop do histórico dele; e divide as situações em partes de cadeias inteiras (um flop e os turns e rivers que saem dele, cada turn e river com os ranges do solve da rua anterior). Todas usam rake de 5% com teto de 3 bb. O último job junta tudo no artifact `posflop-<formato>`: `saida/<id>.jsonl` (os candidatos), `saida/<id>.ranges.json`, `situacoes/<id>.json` (a situação como foi resolvida), `manifesto.json` e `SHA256SUMS`.
+
+Ranges provisórios: uma situação só sai sem a marca `ranges_provisorios` se a linha do pré-flop existe, chega ao flop com os mesmos dois jogadores e a rodada do pré-flop fechou pelo critério de parada (abaixo); turn e river herdam a marca do solve de origem, e o último job confere de novo cada candidato e recusa o artifact se algo não bater. O app não publica o que sai com a marca.
 
 ## Quantas rodadas (critério de parada)
 

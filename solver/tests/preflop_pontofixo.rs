@@ -5,8 +5,8 @@ use solver_learnpoker::preflop::classes::{classe, n_combos};
 use solver_learnpoker::preflop::equity::{caminho_equity_hu, carta, ler_equity_hu, EquityHu};
 use solver_learnpoker::preflop::jogo::uniforme;
 use solver_learnpoker::preflop::pontofixo::{
-    convergiu, folhas_representantes, gerar_curados, ler_curados, ler_solucao, mudanca, mudanca_com_ev, ranges_da_folha,
-    rodar, ParametrosLaco,
+    convergiu, convergiu_com_alarme, folhas_representantes, gerar_curados, ler_curados, ler_solucao, mudanca, mudanca_com_ev, ranges_da_folha,
+    rodar, ParametrosLaco, MAX_EXCESSO_BB100,
 };
 use solver_learnpoker::preflop::realizacao::ArvoreRealizacao;
 use std::path::{Path, PathBuf};
@@ -201,8 +201,11 @@ fn converge_em_duas() {
     assert_eq!(s2.convergiu, Some(true));
     assert!(s2.mudanca.as_ref().unwrap().max_classe < 1e-3, "{:?}", s2.mudanca);
     assert!(s2.soma_bb100 <= 0.5);
-    // heads-up: o card removal é exato e a soma fecha
+    // heads-up: o card removal é exato e a soma fecha, com o R da rodada e o rake pós-flop (ρ)
     assert!(s2.lacuna_conservacao_bb100.abs() < 1e-4, "{}", s2.lacuna_conservacao_bb100);
+    assert!(s2.lacuna_r1_bb100.abs() < 1e-4, "{}", s2.lacuna_r1_bb100);
+    assert_eq!(s2.excesso_realizacao_bb100, s2.lacuna_conservacao_bb100 - s2.lacuna_r1_bb100);
+    assert!(r.avisos.iter().all(|a| !a.contains("excesso")), "{:?}", r.avisos);
     // R medido = 0,95 em todas as famílias e classes
     for fam in ["HU-limp", "HU-limp-raise", "HU-raise", "HU-3bet"] {
         let t = std::fs::read_to_string(p.pasta_realizacao.join("r2").join(format!("{fam}.json"))).unwrap();
@@ -212,6 +215,8 @@ fn converge_em_duas() {
                 assert!((x.as_f64().unwrap() - 0.95).abs() < 1e-3, "{fam}: {x}");
             }
         }
+        // ρ: os dois levam juntos 95% do pote (o rake de 5% abaixo do teto)
+        assert!((v["rho"].as_f64().unwrap() - 0.95).abs() < 1e-3, "{fam}: ρ {}", v["rho"]);
         // o final/ diz a procedência, com os nomes que o app lê (fonte, hashConfig, rodada)
         let t = std::fs::read_to_string(p.pasta_realizacao.join("final").join(format!("{fam}.json"))).unwrap();
         let v: serde_json::Value = serde_json::from_str(&t).unwrap();
@@ -228,6 +233,34 @@ fn converge_em_duas() {
     // os spots da r0 e da r1 foram gravados
     assert!(p.pasta_saida.join("teste-hu-20bb-r0-spots.json").exists());
     assert!(p.pasta_saida.join("teste-hu-20bb-r1-spots.json").exists());
+}
+
+/// O alarme de conservação: com o teto abaixo de qualquer excesso (negativo: nem o zero passa) a
+/// estratégia para de mudar na rodada 2, mas a rodada não converge; o aviso sai para cada solução,
+/// a amortecida da última rodada inclusive.
+#[test]
+fn excesso_impede_convergir() {
+    let dir = pasta("pontofixo-excesso");
+    let mut p = parametros(&dir);
+    p.max_excesso_bb100 = -1.0;
+    p.ate_rodada = 2;
+    p.max_rodadas = 2;
+    let r = rodar(&p, hu(), None, &mut |l| println!("{l}")).unwrap();
+    assert!(!r.convergiu, "{:?}", r.avisos);
+    let s2 = ler_solucao(&r.solucoes[2]).unwrap();
+    let m = s2.mudanca.clone().unwrap();
+    assert!(convergiu(&m), "sem o alarme a rodada 2 convergiria: {m:?}");
+    assert_eq!(s2.convergiu, Some(false));
+    for nome in ["r0", "r1", "r2", "r2-amortecida"] {
+        assert!(r.avisos.iter().any(|a| a.starts_with(&format!("{nome}: excesso de realização"))), "{nome}: {:?}", r.avisos);
+    }
+    assert!(r.final_.ends_with("teste-hu-20bb-r2-amortecida.json"), "{}", r.final_.display());
+    // o critério com o teto da produção
+    assert!(convergiu_com_alarme(&m, 0.99, MAX_EXCESSO_BB100));
+    assert!(convergiu_com_alarme(&m, -0.99, MAX_EXCESSO_BB100));
+    assert!(!convergiu_com_alarme(&m, 1.01, MAX_EXCESSO_BB100));
+    assert!(!convergiu_com_alarme(&m, -1.01, MAX_EXCESSO_BB100));
+    assert!(!convergiu_com_alarme(&m, f64::NAN, MAX_EXCESSO_BB100));
 }
 
 #[test]

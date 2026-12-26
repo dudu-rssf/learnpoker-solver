@@ -12,6 +12,21 @@ const LIMITE_MEMORIA: u64 = 6 << 30;
 
 /// Monta o jogo na raiz, com a memória já alocada.
 pub fn montar(s: &Situacao) -> Result<PostFlopGame, String> {
+    let mut jogo = construir(s)?;
+    let (memoria, _) = jogo.memory_usage();
+    jogo.allocate_memory(memoria > LIMITE_MEMORIA);
+    Ok(jogo)
+}
+
+/// Memória que o solve vai pedir, em bytes: a que o `montar` aloca (comprimida acima de 6 GB) e
+/// a sem compressão. Não aloca nada.
+pub fn estimar_memoria(s: &Situacao) -> Result<(u64, u64), String> {
+    let (memoria, comprimida) = construir(s)?.memory_usage();
+    Ok((if memoria > LIMITE_MEMORIA { comprimida } else { memoria }, memoria))
+}
+
+/// Monta a árvore e o jogo sem alocar a memória do solve.
+fn construir(s: &Situacao) -> Result<PostFlopGame, String> {
     // board já validado por `ler_situacao`: 3 a 5 cartas de 2 caracteres
     let carta = |i: usize| s.board.get(2 * i..2 * i + 2).map_or(Ok(NOT_DEALT), card_from_str);
     let (turn, river) = (carta(3)?, carta(4)?);
@@ -41,10 +56,7 @@ pub fn montar(s: &Situacao) -> Result<PostFlopGame, String> {
         merging_threshold: a.fusao,
     };
 
-    let mut jogo = PostFlopGame::with_config(card_config, ActionTree::new(tree_config)?)?;
-    let (memoria, _) = jogo.memory_usage();
-    jogo.allocate_memory(memoria > LIMITE_MEMORIA);
-    Ok(jogo)
+    PostFlopGame::with_config(card_config, ActionTree::new(tree_config)?)
 }
 
 /// Tamanhos de OOP e IP numa rua.

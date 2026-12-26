@@ -5,6 +5,8 @@
 //! Grava `preflop/saida/<formato>-rN.json` (solução de cada rodada), `<formato>-rN-spots.json`
 //! (os ranges das famílias), `<formato>-final.json` e `preflop/realizacao/<formato>/rN/*.json`.
 //! Retomável: o que já foi resolvido com as mesmas entradas é lido de volta.
+//! `--m` não tem mais efeito: com a divisão conservativa do flop (26/12/2026) ele multiplicaria os
+//! três R do pote a 3 e se cancela; fica para não quebrar quem o passa.
 //! `--ate-rodada 0` resolve só o pré-flop com a semente de R (para medir a precisão e o tempo do pré-flop).
 //! `--curados` imprime os ids dos nós curados da config em JSON e sai.
 

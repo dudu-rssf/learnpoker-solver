@@ -59,15 +59,24 @@ class GhFalso:
 
 
 def artefatos_ok(convergiu=True, amortecida=False, rodada=2):
+    exc = {"excesso_realizacao_bb100": -0.4}
     return {
         f"ranges-6max-r{rodada}": {"6max.json": {"formato": "6max"}, "6max-iso-HJ.json": {"formato": "6max-iso-HJ"}},
-        f"nivel3-6max-r{rodada}": {"saida/6max-ev-posicao.json": {"fonte": "solver"}},
+        f"nivel3-6max-r{rodada}": {"saida/6max-ev-posicao.json": {"fonte": "solver", "excessoRealizacaoBb100": 0.12},
+                                   "saida/6max-folhas.json": {"folhas": []}},
         f"solucao-6max-r{rodada}": {
             "manifesto-estado.json": {"formato": "6max", "rodada": rodada, "sha": SHA, "codigo": "0123456789abcdef"},
-            "saida/6max-final.json": {"rodada": rodada, "convergiu": convergiu, "amortecida": amortecida},
+            "saida/6max-final.json": {"rodada": rodada, "convergiu": convergiu, "amortecida": amortecida, **exc},
+            f"saida/6max-r{rodada}.json": {"rodada": rodada, **exc},
+            "saida/6max-r0.json": {"rodada": 0, **exc},
+            f"saida/6max-r{rodada}-spots.json": {"spots": []},
             "realizacao/6max/final/F1.json": {"r": []},
         },
-        f"solucao-6max-iso-HJ-r{rodada}": {"saida/6max-iso-HJ-r0.json": {"rodada": 0}},
+        f"solucao-6max-iso-HJ-r{rodada}": {
+            "saida/6max-iso-HJ-r0.json": {"rodada": 0, **exc},
+            "saida/6max-iso-HJ-final.json": {"rodada": 0, **exc},
+            "saida/6max-iso-HJ-ev-posicao.json": {"fonte": "solver", "excessoRealizacaoBb100": 0.3},
+        },
     }
 
 
@@ -158,3 +167,52 @@ def test_entradas_invalidas(tmp_path):
     for repo, run, sha in [("dono/solver;x", RUN, SHA), (REPO, "12a", SHA), (REPO, RUN, "abc")]:
         with pytest.raises(pr.Recusa, match="--repo"):
             pr.publicar(repo, run, sha, tmp_path / "p", ensaio=True, intermediaria=False, gh=GhFalso(artefatos_ok()))
+
+
+@pytest.mark.parametrize("artefato,arquivo,campo,valor", [
+    ("solucao-6max-r2", "saida/6max-final.json", "excesso_realizacao_bb100", 1.5),
+    ("solucao-6max-r2", "saida/6max-r0.json", "excesso_realizacao_bb100", -1.01),
+    ("solucao-6max-iso-HJ-r2", "saida/6max-iso-HJ-r0.json", "excesso_realizacao_bb100", 3.0),
+    ("solucao-6max-iso-HJ-r2", "saida/6max-iso-HJ-ev-posicao.json", "excessoRealizacaoBb100", -2.0),
+    ("nivel3-6max-r2", "saida/6max-ev-posicao.json", "excessoRealizacaoBb100", 134.0),
+])
+def test_excesso_acima_do_teto_e_recusado(tmp_path, artefato, arquivo, campo, valor):
+    a = artefatos_ok()
+    a[artefato][arquivo][campo] = valor
+    with pytest.raises(pr.Recusa, match="excesso de realização"):
+        pr.publicar(REPO, RUN, SHA, tmp_path / "p", ensaio=True, intermediaria=True, gh=GhFalso(a))
+
+
+def test_amortecida_com_excesso_e_recusada(tmp_path):
+    a = artefatos_ok(convergiu=None, amortecida=True, rodada=3)
+    a["solucao-6max-r3"]["saida/6max-r3-amortecida.json"] = {"rodada": 3, "excesso_realizacao_bb100": 1.2}
+    with pytest.raises(pr.Recusa, match="r3-amortecida.json: excesso"):
+        pr.publicar(REPO, RUN, SHA, tmp_path / "p", ensaio=True, intermediaria=False, gh=GhFalso(a))
+
+
+@pytest.mark.parametrize("valor", [None, True, "0.1", "NaN"])
+def test_excesso_ausente_ou_invalido_e_recusado(tmp_path, valor):
+    a = artefatos_ok()
+    if valor is None:
+        del a["solucao-6max-r2"]["saida/6max-final.json"]["excesso_realizacao_bb100"]
+    elif valor == "NaN":
+        a["solucao-6max-r2"]["saida/6max-final.json"] = (
+            '{"rodada": 2, "convergiu": true, "amortecida": false, "excesso_realizacao_bb100": NaN}')
+    else:
+        a["solucao-6max-r2"]["saida/6max-final.json"]["excesso_realizacao_bb100"] = valor
+    with pytest.raises(pr.Recusa, match="sem o excesso"):
+        pr.publicar(REPO, RUN, SHA, tmp_path / "p", ensaio=True, intermediaria=False, gh=GhFalso(a))
+
+
+def test_cenario_sem_solucao_e_recusado(tmp_path):
+    a = artefatos_ok()
+    a["solucao-6max-iso-HJ-r2"] = {"saida/6max-iso-HJ-folhas.json": {"folhas": []}}
+    with pytest.raises(pr.Recusa, match="sem solução"):
+        pr.publicar(REPO, RUN, SHA, tmp_path / "p", ensaio=True, intermediaria=False, gh=GhFalso(a))
+
+
+def test_excesso_no_teto_passa(tmp_path):
+    a = artefatos_ok()
+    a["solucao-6max-r2"]["saida/6max-final.json"]["excesso_realizacao_bb100"] = -1.0
+    a["nivel3-6max-r2"]["saida/6max-ev-posicao.json"]["excessoRealizacaoBb100"] = 1.0
+    pr.publicar(REPO, RUN, SHA, tmp_path / "p", ensaio=True, intermediaria=False, gh=GhFalso(a))

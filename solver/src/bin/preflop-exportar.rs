@@ -88,5 +88,9 @@ fn main() {
     for (p, x) in &ev.ev_bb100 {
         println!("  EV {p}: {x:+.1} bb/100");
     }
+    println!(
+        "  excesso de realização {:+.2} bb/100 (lacuna {:+.2} com o R e {:+.2} com R = 1)",
+        ev.excesso_realizacao_bb100, ev.lacuna_com_r_bb100, ev.lacuna_conservacao_bb100
+    );
     println!("{}: {} nós em {}; {} folhas em {}", c.formato, t.nos.len(), destino.display(), f.folhas.len(), destino_f.display());
 }

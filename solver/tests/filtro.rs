@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use solver_learnpoker::extrair::{MaoNoPonto, OpcaoMao, Ponto};
-use solver_learnpoker::filtro::{pontos_padrao, selecionar};
+use solver_learnpoker::filtro::{pontos_padrao, selecionar, tipo_da_mao, TipoMao};
 use solver_learnpoker::jogo::{montar, resolver};
 use solver_learnpoker::extrair::extrair;
 use solver_learnpoker::situacao::ler_situacao;
@@ -16,6 +16,7 @@ fn mao(nome: &str, opcoes: &[(&str, f64, f64)]) -> MaoNoPonto {
             .iter()
             .map(|&(r, ev_bb, freq)| OpcaoMao { rotulo: r.to_string(), ev_bb, freq })
             .collect(),
+        equity: None,
     }
 }
 
@@ -104,7 +105,8 @@ fn ordem_estavel() {
     maos.swap(1, 4);
     let embaralhada = selecionar(&ponto(15.0, maos));
     assert_eq!(direta, embaralhada);
-    assert_eq!(nomes(&direta), ["Ah9h", "QhQd", "AhKh"]);
+    // Ah9h e AhKh têm a mesma decisão e os mesmos EVs: fica a primeira na ordem alfabética
+    assert_eq!(nomes(&direta), ["Ah9h", "QhQd", "AdQd"]);
 }
 
 #[test]
@@ -116,6 +118,114 @@ fn uma_mao_por_classe() {
     // suited e offsuit são classes diferentes, e a repetida não ocupa vaga
     let p = ponto(15.0, vec![bet("AhKh", 4.0), bet("AdKd", 3.0), bet("AhKd", 2.0), bet("AcKs", 1.5), bet("QhQd", 1.0)]);
     assert_eq!(nomes(&selecionar(&p)), ["AhKh", "AhKd", "QhQd"]);
+}
+
+#[test]
+fn mesma_decisao_com_os_mesmos_evs_ocupa_uma_vaga() {
+    // AQs e AQo num board de um naipe de cada: o naipe não muda nada, e os EVs saem iguais
+    let barrel = |nome: &str| mao(nome, &[("check", 2.7, 1.0), ("bet 4.6", 2.0, 0.0), ("bet 9.1", 1.1, 0.0)]);
+    let outra = mao("KsQs", &[("check", 1.0, 0.0), ("bet 4.6", 2.5, 1.0), ("bet 9.1", 1.2, 0.0)]);
+    let mut p = ponto(9.1, vec![barrel("AdQd"), barrel("AdQh"), outra]);
+    p.aposta_rua_bb = [0.0, 0.0];
+    p.jogador = 1;
+    assert_eq!(nomes(&selecionar(&p)), ["KsQs", "AdQd"]);
+    // EVs diferentes a 0,1 bb: são decisões diferentes
+    let mut quase = barrel("AdQh");
+    quase.opcoes[2].ev_bb = 1.3;
+    p.maos = vec![barrel("AdQd"), quase];
+    assert_eq!(nomes(&selecionar(&p)), ["AdQd", "AdQh"]);
+}
+
+/// Mão de river com a equity dada contra o range do adversário no ponto.
+fn no_river(nome: &str, equity: f64, opcoes: &[(&str, f64, f64)]) -> MaoNoPonto {
+    let mut m = mao(nome, opcoes);
+    m.equity = Some(equity);
+    m
+}
+
+/// Ponto do IP depois do check do OOP, no river.
+fn depois_do_check(maos: Vec<MaoNoPonto>) -> Ponto {
+    let mut p = ponto(27.3, maos);
+    p.caminho = vec!["check".to_string()];
+    p.jogador = 1;
+    p.pote_inicio_rua_bb = 27.3;
+    p.aposta_rua_bb = [0.0, 0.0];
+    p
+}
+
+#[test]
+fn tipo_da_mao_no_river() {
+    let call = |eq: f64| no_river("9s9d", eq, &[("fold", 0.0, 0.0), ("call", 3.0, 1.0), ("raise 15.0", 1.0, 0.0)]);
+    let raise = no_river("Ad4d", 0.9, &[("fold", 0.0, 0.0), ("call", 10.0, 0.0), ("allin 86.6", 20.0, 1.0)]);
+    let contra_aposta = ponto(15.0, vec![]);
+    // diante da aposta: bluff-catcher só com call ou fold como melhor e equity na faixa
+    assert_eq!(tipo_da_mao(&contra_aposta, &call(0.3)), Some(TipoMao::BluffCatcher));
+    assert_eq!(tipo_da_mao(&contra_aposta, &call(0.05)), None);
+    assert_eq!(tipo_da_mao(&contra_aposta, &call(0.55)), None);
+    // a wheel que vai all-in não é bluff-catcher
+    assert_eq!(tipo_da_mao(&contra_aposta, &raise), None);
+    // depois do check: sem showdown, valor fino, ou nenhum dos dois (as melhores mãos)
+    let bet = |nome: &str, eq: f64| no_river(nome, eq, &[("check", 1.0, 0.0), ("bet 41.0", 3.0, 1.0)]);
+    let p = depois_do_check(vec![]);
+    assert_eq!(tipo_da_mao(&p, &bet("Ac6s", 0.02)), Some(TipoMao::SemShowdown));
+    assert_eq!(tipo_da_mao(&p, &bet("6h4h", 0.3)), None);
+    // a maior aposta como melhor opção não é valor fino, mesmo com a equity na faixa
+    assert_eq!(tipo_da_mao(&p, &bet("9h9c", 0.57)), None);
+    let check = no_river("9h9c", 0.57, &[("check", 3.0, 1.0), ("bet 41.0", 1.0, 0.0)]);
+    assert_eq!(tipo_da_mao(&p, &check), Some(TipoMao::ValorFino));
+    // overpair e set que estão bem na frente não são "mão boa, mas não a melhor"
+    assert_eq!(tipo_da_mao(&p, &bet("KdKc", 0.95)), None);
+    // antes do river não há tipo
+    assert_eq!(tipo_da_mao(&p, &mao("KdKc", &[("check", 1.0, 0.0), ("bet 41.0", 3.0, 1.0)])), None);
+}
+
+/// As opções de river-kh7d2c5stc depois do check (1000 iterações, ranges provisórios, 25/12/2026).
+fn quatro_opcoes(nome: &str, equity: f64, evs: [f64; 4], freqs: [f64; 4]) -> MaoNoPonto {
+    let rotulos = ["check", "bet 9.0", "bet 20.5", "bet 41.0"];
+    let opcoes: Vec<(&str, f64, f64)> = (0..4).map(|i| (rotulos[i], evs[i], freqs[i])).collect();
+    no_river(nome, equity, &opcoes)
+}
+
+#[test]
+fn valor_fino_pela_melhor_opcao() {
+    let p = depois_do_check(vec![]);
+    // dois pares com overbet: equity de 0,898, sob o teto de 0,9, mas a resposta é o maior tamanho
+    let dois_pares = quatro_opcoes("7h5h", 0.898, [23.3, 26.4, 27.7, 28.5], [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(tipo_da_mao(&p, &dois_pares), None);
+    // top pair com aposta pequena: valor fino
+    let top_pair = quatro_opcoes("KsJc", 0.869, [22.5, 24.3, 23.8, 23.6], [0.0, 0.96, 0.04, 0.0]);
+    assert_eq!(tipo_da_mao(&p, &top_pair), Some(TipoMao::ValorFino));
+    // par médio que dá check atrás: valor fino
+    let check = quatro_opcoes("JcTd", 0.564, [14.6, 12.3, 6.2, 5.1], [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(tipo_da_mao(&p, &check), Some(TipoMao::ValorFino));
+    // a aposta do meio conta como menor que a maior; o all-in, quando existe, é a maior
+    let meio = quatro_opcoes("KsTs", 0.8, [20.0, 21.0, 23.0, 22.0], [0.0, 0.0, 1.0, 0.0]);
+    assert_eq!(tipo_da_mao(&p, &meio), Some(TipoMao::ValorFino));
+    let allin = no_river("KsTs", 0.8, &[("check", 20.0, 0.0), ("bet 41.0", 22.0, 0.0), ("allin 86.6", 23.0, 1.0)]);
+    assert_eq!(tipo_da_mao(&p, &allin), None);
+}
+
+#[test]
+fn river_escolhe_ate_tres_de_cada_tipo() {
+    let bet = |nome: &str, eq: f64, gap: f64| no_river(nome, eq, &[("check", 1.0, 0.0), ("bet 41.0", 1.0 + gap, 1.0)]);
+    let check = |nome: &str, eq: f64, gap: f64| no_river(nome, eq, &[("check", 1.0 + gap, 1.0), ("bet 41.0", 1.0, 0.0)]);
+    let p = depois_do_check(vec![
+        bet("KdKc", 0.95, 9.0),
+        bet("KsQs", 0.92, 8.0),
+        bet("7h5h", 0.93, 7.0),
+        bet("AsAh", 0.91, 6.0),
+        check("9h9c", 0.57, 2.0),
+        check("8d8c", 0.51, 1.0),
+        bet("Ac6s", 0.02, 1.5),
+        check("QcJc", 0.05, 1.2),
+    ]);
+    let escolhidas = selecionar(&p);
+    let tipos: Vec<Option<TipoMao>> = escolhidas.iter().map(|m| tipo_da_mao(&p, m)).collect();
+    let conta = |t: Option<TipoMao>| tipos.iter().filter(|&&x| x == t).count();
+    // as fortes ocupavam as três vagas e o blefe e o valor fino ficavam sem puzzle
+    assert_eq!(conta(Some(TipoMao::ValorFino)), 2, "{:?}", nomes(&escolhidas));
+    assert_eq!(conta(Some(TipoMao::SemShowdown)), 2, "{:?}", nomes(&escolhidas));
+    assert_eq!(conta(None), 3, "{:?}", nomes(&escolhidas));
 }
 
 #[test]
@@ -249,7 +359,9 @@ fn gerar_grava_as_linhas_do_conversor() {
     let chaves = [
         "situacao", "caminho", "jogador", "board", "pote_inicio_rua_bb", "aposta_rua_bb",
         "stack_inicio_rua_bb", "mao", "opcoes", "exploitability_pct_pote", "versao_solver", "alcance_linha",
+        "equity", "tipo_mao", "ranges_provisorios", "impressao",
     ];
+    let impressao = solver_learnpoker::situacao::ler_situacao(&s).unwrap().impressao;
     let mut ordem = Vec::new();
     for linha in jsonl.lines() {
         let posicoes: Vec<usize> = chaves.iter().map(|c| linha.find(&format!("\"{c}\":")).unwrap()).collect();
@@ -263,6 +375,13 @@ fn gerar_grava_as_linhas_do_conversor() {
         assert_eq!(v["board"], "7dKsQh4c2s");
         assert!(v["jogador"] == "oop" || v["jogador"] == "ip", "{linha}");
         assert_eq!(v["versao_solver"], "postflop-solver 9d1509f");
+        // a saída fica presa à versão da situação que a gerou
+        assert_eq!(v["impressao"], impressao.as_str(), "{linha}");
+        assert_eq!(v["ranges_provisorios"], false, "{linha}");
+        // river: equity de 0 a 1 com 3 casas, e o tipo (ou null) da mão
+        let eq = v["equity"].as_f64().unwrap();
+        assert!((0.0..=1.0).contains(&eq) && casas(&v["equity"], 3), "{linha}");
+        assert!(v["tipo_mao"].is_null() || v["tipo_mao"].is_string(), "{linha}");
         assert!(v["exploitability_pct_pote"].as_f64().unwrap() <= 0.3, "{linha}");
         assert!(casas(&v["pote_inicio_rua_bb"], 1), "{linha}");
         for campo in ["aposta_rua_bb", "stack_inicio_rua_bb"] {
