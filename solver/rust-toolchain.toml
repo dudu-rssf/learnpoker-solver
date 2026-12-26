@@ -1,0 +1,4 @@
+# Versão fixa do compilador: a mesma no CI e no hash do código (nuvem/estado.sh codigo).
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"

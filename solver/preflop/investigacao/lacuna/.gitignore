@@ -1,0 +1,4 @@
+trabalho/*.pkl
+trabalho/*.log
+__pycache__/
+trabalho/cmp3-*.txt

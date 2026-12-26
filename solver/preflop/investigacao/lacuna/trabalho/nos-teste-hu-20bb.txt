@@ -1,0 +1,11 @@
+hu-20bb: 7 nós, 12 folhas
+folhas: fold 6, all-in 2, flop a 2 4, flop a 3 0
+folhas de flop por pote: limp 1, simples 2, 3-bet 1, 4-bet 0
+famílias (jogador-folha): {"HU-3bet": 2, "HU-limp": 2, "HU-limp-raise": 2, "HU-raise": 2}
+hu-20bb:|SB ["fold", "limp 1.0", "raise 2.5"]
+hu-20bb:SB limp 1.0|BB ["check", "raise 3.5"]
+hu-20bb:SB limp 1.0, BB raise 3.5|SB ["fold", "call", "allin 20.0"]
+hu-20bb:SB limp 1.0, BB raise 3.5, SB allin 20.0|BB ["fold", "call"]
+hu-20bb:SB raise 2.5|BB ["fold", "call", "raise 7.5"]
+hu-20bb:SB raise 2.5, BB raise 7.5|SB ["fold", "call", "allin 20.0"]
+hu-20bb:SB raise 2.5, BB raise 7.5, SB allin 20.0|BB ["fold", "call"]

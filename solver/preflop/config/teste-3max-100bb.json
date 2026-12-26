@@ -1,0 +1,15 @@
+{
+  "formato": "3max-100bb",
+  "posicoes": ["BTN", "SB", "BB"],
+  "stack_bb": 100.0,
+  "sb_bb": 0.5,
+  "tamanhos": {
+    "open": 2.5, "open_sb": 3.0, "tres_ip": 8.5, "tres_oop": 10.0, "tres_bb_vs_sb": 9.0,
+    "squeeze_por_caller": 2.5, "quatro": 23.0, "quatro_vs_squeeze": 27.0,
+    "bvb_limp_raise": 3.5, "bvb_tres_limp": 13.0, "bvb_quatro_limp": 28.0, "bvb_quatro_raise": 24.0
+  },
+  "max_no_flop_simples": 3,
+  "max_no_flop_3bet": 2,
+  "limp_so_sb": true,
+  "rake": { "taxa": 0.05, "teto_bb": 3.0 }
+}

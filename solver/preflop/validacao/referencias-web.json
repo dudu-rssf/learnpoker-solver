@@ -1,0 +1,107 @@
+{
+  "sobre": "Números agregados de ranges de pré-flop de cash 100 bb calculados por solver e publicados de graça na web, lidos no texto aberto das páginas (sem login) em 25/12/2026. Só totais do range (frequência de cada ação por combos), nunca a tabela mão a mão. O livros.py lê este arquivo. 'conferencia' quando os tamanhos batem com os nossos (open 2,5, SB 3); 'informativo' quando o tamanho de open ou de 3-bet é outro, porque isso muda o número sozinho. Faixas: RFI ±5 p.p., fold e call do BB ±8, 3-bet ±4. O blog do GTO Wizard foi procurado e não traz, no texto aberto, agregados de cash 6-max 100 bb (os que achei são de MTT 40 bb).",
+  "fontes": {
+    "Pokalab": {
+      "obra": "Pokalab, 6-Max Preflop Charts: Free GTO Ranges by Position",
+      "url": "https://www.pokalab.com/tools/preflop-charts",
+      "acesso": "2026-12-25",
+      "premissas": "cash 6-max, 100 bb, 'GGPoker's real NL50 rake' (taxa e teto não ditos na página); open de 2,5 bb, SB 3 bb e sem limp no SB; 3-bet do BB de 13 bb contra open de 2,5 e 9 bb contra o SB; solver não nomeado; página diz 'Free, no account needed'",
+      "rake_teto_bb": null,
+      "posicoes": "LJ, HJ, CO, BTN, SB, BB: o LJ da página é o nosso UTG"
+    },
+    "PokerAcademy": {
+      "obra": "Poker Academy, Big Blind Basics Explained (blog)",
+      "url": "https://poker.academy/blog/post/big-blind-basics-explained-useful-tips-for-poker-players",
+      "acesso": "2026-12-25",
+      "premissas": "cash 6-max, 100 bb, NL50 do GG com rake (valor não dito), sem ante; open do BTN 2,5 bb, SB 3 bb; o BB 3-beta para 11 bb contra o BTN e 7,9 bb contra o SB, e aumenta para 3 bb contra o limp; solver próprio do site, não nomeado",
+      "rake_teto_bb": null,
+      "posicoes": "iguais às nossas"
+    },
+    "GTOPreflop": {
+      "obra": "GTO Preflop, Big Blind Defense: What the Solver Actually Does vs Every Open (27/08/2026, atualizado 28/08/2026)",
+      "url": "https://gtopreflop.com/posts/big-blind-defense",
+      "acesso": "2026-12-25",
+      "premissas": "cash 8-max, 100 bb, rake de 5% com teto de 4 bb, sem ante; open de 2,5 bb, SB 3 bb; 3-bet do BB de 12 bb contra open de 2,5; a página diz que no 6-max as posições em comum ficam a até 1 ponto do 8-max; solves do próprio app, solver não nomeado",
+      "rake_teto_bb": 4,
+      "posicoes": "8-max UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB: o LJ da página é o nosso UTG"
+    },
+    "ARTGTO": {
+      "obra": "ART/GTO, Preflop ranges (por posição, defesa do BB, 3-bet)",
+      "url": "https://artgto.com/learn/ranges/by-position/ ; https://artgto.com/learn/ranges/big-blind-defense/ ; https://artgto.com/learn/ranges/3bet-chart/",
+      "acesso": "2026-12-25",
+      "premissas": "cash 6-max, 100 bb, rake do GGPoker Rush & Cash (5% com teto de 3 bb, todos os limites); open de 2 bb (SB 3 bb, sem limp); 3-bet do BB de 10 bb contra UTG, HJ e CO, 9,5 contra o BTN e 9 contra o SB; 3-bet em posição de 6,5 a 7 bb e do SB de 8,5 a 9 bb; solver próprio do ART/GTO",
+      "rake_teto_bb": 3,
+      "posicoes": "UTG, HJ (MP na URL), CO, BTN (BU), SB, BB: iguais às nossas"
+    }
+  },
+  "referencias": [
+    {"id": "pk-rfi-utg", "fonte": "Pokalab", "pagina": "web", "no": "6max:|UTG", "metrica": "nao_fold", "valor_pct": 17.6, "faixa_pp": 5, "uso": "conferencia", "nota": "LJ na página"},
+    {"id": "pk-rfi-hj", "fonte": "Pokalab", "pagina": "web", "no": "6max:|HJ", "metrica": "nao_fold", "valor_pct": 22.3, "faixa_pp": 5, "uso": "conferencia"},
+    {"id": "pk-rfi-co", "fonte": "Pokalab", "pagina": "web", "no": "6max:|CO", "metrica": "nao_fold", "valor_pct": 29.1, "faixa_pp": 5, "uso": "conferencia"},
+    {"id": "pk-rfi-btn", "fonte": "Pokalab", "pagina": "web", "no": "6max:|BTN", "metrica": "nao_fold", "valor_pct": 43.6, "faixa_pp": 5, "uso": "conferencia"},
+    {"id": "pk-sb-abre", "fonte": "Pokalab", "pagina": "web", "no": "6max:|SB", "metrica": "nao_fold", "valor_pct": 43.5, "faixa_pp": 8, "uso": "informativo", "nota": "árvore da página sem limp no SB (só raise de 3 bb); o nosso não-fold soma limp e raise"},
+    {"id": "pk-bb-utg-fold", "fonte": "Pokalab", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 78.3, "faixa_pp": 8, "uso": "conferencia", "nota": "BB contra o LJ da página"},
+    {"id": "pk-bb-utg-call", "fonte": "Pokalab", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 16.6, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pk-bb-utg-3bet", "fonte": "Pokalab", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 5.1, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 13 bb na página; o nosso é 10"},
+    {"id": "pk-bb-btn-fold", "fonte": "Pokalab", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 59.7, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pk-bb-sb-fold", "fonte": "Pokalab", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "fold", "valor_pct": 48.4, "faixa_pp": 8, "uso": "conferencia", "nota": "3-bet de 9 bb, igual ao nosso"},
+
+    {"id": "pa-bb-btn-fold", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 59.2, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pa-bb-btn-call", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 30.2, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pa-bb-btn-3bet", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 10.6, "faixa_pp": 4, "uso": "conferencia", "nota": "3-bet de 11 bb na página; o nosso é 10"},
+    {"id": "pa-bb-sb-fold", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "fold", "valor_pct": 56.7, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pa-bb-sb-call", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "call", "valor_pct": 26.9, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "pa-bb-sb-3bet", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "raise", "valor_pct": 16.4, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 7,9 bb na página; o nosso é 9"},
+    {"id": "pa-bb-limp-raise", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:SB limp|BB", "metrica": "acao", "acao": "raise", "valor_pct": 41.7, "faixa_pp": 8, "uso": "informativo", "nota": "raise de 3 bb na página; o nosso é 3,5"},
+    {"id": "pa-sb-limp", "fonte": "PokerAcademy", "pagina": "web", "no": "6max:|SB", "metrica": "acao", "acao": "limp", "valor_pct": 3.1, "faixa_pp": 8, "uso": "informativo", "nota": "a página diz que no cash o SB 'almost never limps'; outras fontes limpam bem mais: as fontes discordam"},
+
+    {"id": "gp-rfi-btn", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:|BTN", "metrica": "nao_fold", "valor_pct": 43.7, "faixa_pp": 5, "uso": "conferencia", "nota": "8-max na página"},
+    {"id": "gp-bb-utg-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 78.6, "faixa_pp": 8, "uso": "conferencia", "nota": "BB contra o LJ do 8-max"},
+    {"id": "gp-bb-utg-call", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 16.8, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-utg-3bet", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 4.5, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 12 bb na página; o nosso é 10"},
+    {"id": "gp-bb-hj-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:HJ raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 74.4, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-hj-call", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:HJ raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 19.6, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-hj-3bet", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:HJ raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 5.9, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 12 bb"},
+    {"id": "gp-bb-co-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:CO raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 68.6, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-co-call", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:CO raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 23.8, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-co-3bet", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:CO raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 7.7, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 12 bb"},
+    {"id": "gp-bb-btn-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 58.7, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-btn-call", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "call", "valor_pct": 29.8, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-btn-3bet", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 11.5, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 12 bb"},
+    {"id": "gp-bb-sb-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "fold", "valor_pct": 50.0, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-sb-call", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "call", "valor_pct": 33.8, "faixa_pp": 8, "uso": "conferencia"},
+    {"id": "gp-bb-sb-3bet", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "raise", "valor_pct": 16.2, "faixa_pp": 4, "uso": "informativo", "nota": "tamanho do 3-bet contra o SB não dito"},
+    {"id": "gp-sb-btn-fold", "fonte": "GTOPreflop", "pagina": "web", "no": "6max:BTN raise 2.5|SB", "metrica": "acao", "acao": "fold", "valor_pct": 83.7, "faixa_pp": 8, "uso": "conferencia", "nota": "SB contra o open do BTN"},
+
+    {"id": "ag-rfi-utg", "fonte": "ARTGTO", "pagina": "web", "no": "6max:|UTG", "metrica": "nao_fold", "valor_pct": 19.9, "faixa_pp": 6, "uso": "informativo", "nota": "open de 2 bb; rake igual ao nosso"},
+    {"id": "ag-rfi-hj", "fonte": "ARTGTO", "pagina": "web", "no": "6max:|HJ", "metrica": "nao_fold", "valor_pct": 24.7, "faixa_pp": 6, "uso": "informativo"},
+    {"id": "ag-rfi-co", "fonte": "ARTGTO", "pagina": "web", "no": "6max:|CO", "metrica": "nao_fold", "valor_pct": 31.1, "faixa_pp": 6, "uso": "informativo"},
+    {"id": "ag-rfi-btn", "fonte": "ARTGTO", "pagina": "web", "no": "6max:|BTN", "metrica": "nao_fold", "valor_pct": 46.5, "faixa_pp": 6, "uso": "informativo"},
+    {"id": "ag-sb-abre", "fonte": "ARTGTO", "pagina": "web", "no": "6max:|SB", "metrica": "nao_fold", "valor_pct": 44.9, "faixa_pp": 8, "uso": "informativo", "nota": "só raise de 3 bb na página, sem limp"},
+    {"id": "ag-bb-utg-fold", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 64.6, "faixa_pp": 8, "uso": "informativo", "nota": "contra open de 2 bb: o BB defende mais que contra 2,5"},
+    {"id": "ag-bb-utg-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 4.1, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-bb-hj-fold", "fonte": "ARTGTO", "pagina": "web", "no": "6max:HJ raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 59.0, "faixa_pp": 8, "uso": "informativo"},
+    {"id": "ag-bb-hj-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:HJ raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 5.1, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-bb-co-fold", "fonte": "ARTGTO", "pagina": "web", "no": "6max:CO raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 51.8, "faixa_pp": 8, "uso": "informativo"},
+    {"id": "ag-bb-co-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:CO raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 7.1, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-bb-btn-fold", "fonte": "ARTGTO", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "fold", "valor_pct": 38.9, "faixa_pp": 8, "uso": "informativo"},
+    {"id": "ag-bb-btn-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:BTN raise 2.5|BB", "metrica": "acao", "acao": "raise", "valor_pct": 10.0, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-bb-sb-fold", "fonte": "ARTGTO", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "fold", "valor_pct": 47.4, "faixa_pp": 8, "uso": "informativo", "nota": "aqui o open do SB é 3 bb como o nosso"},
+    {"id": "ag-bb-sb-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:SB raise 3|BB", "metrica": "acao", "acao": "raise", "valor_pct": 20.3, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-hj-utg-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|HJ", "metrica": "acao", "acao": "raise", "valor_pct": 8.0, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 6,5 bb contra open de 2"},
+    {"id": "ag-co-utg-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|CO", "metrica": "acao", "acao": "raise", "valor_pct": 8.6, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-co-hj-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:HJ raise 2.5|CO", "metrica": "acao", "acao": "raise", "valor_pct": 10.0, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-btn-utg-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|BTN", "metrica": "acao", "acao": "raise", "valor_pct": 7.0, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 7 bb; call 6,1%"},
+    {"id": "ag-btn-hj-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:HJ raise 2.5|BTN", "metrica": "acao", "acao": "raise", "valor_pct": 8.7, "faixa_pp": 4, "uso": "informativo", "nota": "call 6,4%"},
+    {"id": "ag-btn-co-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:CO raise 2.5|BTN", "metrica": "acao", "acao": "raise", "valor_pct": 11.3, "faixa_pp": 4, "uso": "informativo", "nota": "call 6,5%"},
+    {"id": "ag-sb-utg-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:UTG raise 2.5|SB", "metrica": "acao", "acao": "raise", "valor_pct": 6.9, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 9 bb, sem call"},
+    {"id": "ag-sb-hj-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:HJ raise 2.5|SB", "metrica": "acao", "acao": "raise", "valor_pct": 8.1, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-sb-co-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:CO raise 2.5|SB", "metrica": "acao", "acao": "raise", "valor_pct": 10.3, "faixa_pp": 4, "uso": "informativo"},
+    {"id": "ag-sb-btn-3bet", "fonte": "ARTGTO", "pagina": "web", "no": "6max:BTN raise 2.5|SB", "metrica": "acao", "acao": "raise", "valor_pct": 14.5, "faixa_pp": 4, "uso": "informativo", "nota": "3-bet de 8,5 bb"}
+  ],
+  "sem_comparacao": [
+    {"fonte": "GTOPreflop", "pagina": "web", "motivo": "RFI de 13,9% é do UTG do 8-max, que não existe no nosso 6-max"},
+    {"fonte": "ARTGTO", "pagina": "web", "motivo": "squeeze do BB com o BTN pagando (5,8/7,3/8,4% contra UTG/HJ/CO): os nossos nós de squeeze estão fora do caminho na r0"},
+    {"fonte": "GTO Wizard (blog)", "pagina": "web", "motivo": "texto aberto só com agregados de MTT 40 bb (BB contra o HJ: 3-bet 8,8%, call 60,6%, fold 29,6%), fora das nossas premissas"}
+  ]
+}

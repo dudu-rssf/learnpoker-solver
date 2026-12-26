@@ -1,0 +1,6 @@
+hu-pushfold-10bb: 2 nós, 3 folhas
+folhas: fold 2, all-in 1, flop a 2 0, flop a 3 0
+folhas de flop por pote: limp 0, simples 0, 3-bet 0, 4-bet 0
+famílias (jogador-folha): {}
+hu-pushfold-10bb:|SB ["fold", "allin 10.0"]
+hu-pushfold-10bb:SB allin 10.0|BB ["fold", "call"]

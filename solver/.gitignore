@@ -1,0 +1,8 @@
+/target
+/saida
+/preflop/dados
+/preflop/realizacao/*/brutos
+/preflop/saida/*
+!/preflop/saida/*-folhas.json
+!/preflop/saida/*-ev-posicao.json
+__pycache__/

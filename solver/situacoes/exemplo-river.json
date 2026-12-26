@@ -1,0 +1,24 @@
+{
+  "id": "exemplo-river",
+  "trilha": "exemplo",
+  "nivel": 4,
+  "conceitos": ["river polarizado", "bluff-catcher"],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "BTN",
+  "historico": [],
+  "pote_bb": 100,
+  "stack_bb": 100,
+  "board": "KsQh7d4c2s",
+  "ranges": { "oop": "QQ", "ip": "KK,65s:0.75" },
+  "arvore": {
+    "flop": { "oop": { "apostas": "", "aumentos": "" }, "ip": { "apostas": "", "aumentos": "" } },
+    "turn": { "oop": { "apostas": "", "aumentos": "" }, "ip": { "apostas": "", "aumentos": "" } },
+    "river": { "oop": { "apostas": "", "aumentos": "" }, "ip": { "apostas": "100%", "aumentos": "" } },
+    "limiar_allin": 0,
+    "forcar_allin": 0,
+    "fusao": 0
+  },
+  "rake": { "taxa": 0, "teto_bb": 0 },
+  "explicacao": "Exemplo de teste: o IP aposta o pote com os sets de rei e parte dos blefes, e o BB paga metade das vezes."
+}

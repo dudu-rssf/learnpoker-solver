@@ -1,0 +1,625 @@
+# Rodada de produção do solver de pré-flop dividida em partes (GitHub Actions).
+# Fica em .github/workflows/preflop.yml; os caminhos supõem o solver em solver/. Como usar: README.md.
+#
+# Uma execução = uma rodada de um formato:
+#   build -> equity (tabelas + cargo test) -> preparar (spots e plano) -> parte (matriz) -> final
+#   -> cenarios (matriz, um cenário por job) -> ranges
+# A rodada 1 parte do pré-flop com a semente (rodada 0); a rodada N >= 2 recebe o estado da
+# rodada N - 1 pelo run-id da execução anterior (`run_anterior`). O 9-max recebe a realização
+# final do 6-max pelo run-id da última execução do 6-max (`run_base`). O final resolve o
+# pré-flop da rodada e sobe o estado e a solução logo depois; cada cenário contra perfil
+# declarado (isolamento e squeeze; só pré-flop, com o R final da mesa) roda no seu job, e o job
+# ranges junta as tabelas exportadas.
+# O estado (estado.tgz) leva um manifesto (formato, rodada, commit e hash do código do crate):
+# ao abrir, `nuvem/estado.sh` confere o conteúdo do tar e recusa estado de outro código, a não
+# ser com `aceitar_outro_codigo`. A execução de onde vem o estado é conferida pela API
+# (workflow preflop.yml, workflow_dispatch, branch padrão, concluída com sucesso).
+# Com `amostra`, só compila e roda 3 solves da medição de 25/12 (2 de F4 e 1 de F8) em paralelo,
+# para medir o fator real do runner; o job equity roda junto (aquece o cache, roda os testes e
+# mede o ruído do critério de parada).
+#
+# Quantas rodadas (critério de parada, README): a rodada 1 sempre; a N + 1 só se a N não convergiu
+# (o preparar recusa a N + 1 se a N convergiu; o final diz no resumo o que vem depois); a 3 é a
+# última, e sem convergir a solução usa o R amortecido. As tabelas saem como release pública
+# (solver/nuvem/publicar_release.py, rodado pelo dono): este workflow não publica nada.
+#
+# Segurança (repositório público): só `contents: read` (mais `actions: read` no job que baixa
+# artifacts de outra execução), checkout sem credencial guardada, actions fixadas por SHA, nenhum
+# segredo, e as entradas validadas no job build antes de qualquer outro job; nos scripts as
+# entradas só chegam por variável de ambiente, nunca interpoladas no texto do shell.
+
+name: preflop
+
+on:
+  workflow_dispatch:
+    inputs:
+      formato:
+        description: "Formato"
+        type: choice
+        options: ["6max", "9max"]
+        default: "6max"
+      rodada:
+        description: "Rodada (1, 2 ou 3)"
+        type: choice
+        options: ["1", "2", "3"]
+        default: "1"
+      run_anterior:
+        description: "Rodada >= 2: run-id da execução da rodada anterior (artifact estado-<formato>)"
+        type: string
+        default: ""
+      run_base:
+        description: "9-max: run-id da última execução do 6-max (a realização final dele)"
+        type: string
+        default: ""
+      partes:
+        description: "Número de partes (1 a 20)"
+        type: string
+        default: "20"
+      fator:
+        description: "Quantas vezes o runner é mais lento que o notebook da medição (ex.: 2.5)"
+        type: string
+        default: "2.5"
+      amostra:
+        description: "Só a amostra de tempo (2 solves de F4 e 1 de F8)"
+        type: boolean
+        default: false
+      aceitar_outro_codigo:
+        description: "Reaproveitar estado (run_anterior, run_base) gravado por outro código do solver"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preflop-${{ inputs.formato }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  FORMATO: ${{ inputs.formato }}
+  RODADA: ${{ inputs.rodada }}
+  RUN_ANTERIOR: ${{ inputs.run_anterior }}
+  RUN_BASE: ${{ inputs.run_base }}
+  PARTES: ${{ inputs.partes }}
+  FATOR: ${{ inputs.fator }}
+  AMOSTRA: ${{ inputs.amostra }}
+  ACEITAR_OUTRO_CODIGO: ${{ inputs.aceitar_outro_codigo }}
+  # teto de cada cenário contra perfil declarado: uns 2x o que o mais lento precisou para o alvo
+  # de 0,05 bb/100 na máquina de referência (squeeze-CO, 1.900 iterações, medido em 25/12/2026)
+  CENARIO_MAX_ITER: "4000"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: solver
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Validar as entradas
+        working-directory: .
+        run: |
+          set -euo pipefail
+          falha() { echo "::error::$1"; exit 1; }
+          [[ "$FORMATO" =~ ^(6max|9max)$ ]] || falha "formato: 6max ou 9max"
+          [[ "$RODADA" =~ ^[1-3]$ ]] || falha "rodada: 1, 2 ou 3"
+          [[ "$RUN_ANTERIOR" =~ ^[0-9]*$ ]] || falha "run_anterior: só dígitos"
+          [[ "$RUN_BASE" =~ ^[0-9]*$ ]] || falha "run_base: só dígitos"
+          [[ "$PARTES" =~ ^[0-9]{1,2}$ ]] && (( PARTES >= 1 && PARTES <= 20 )) || falha "partes: de 1 a 20"
+          [[ "$FATOR" =~ ^[0-9]{1,2}(\.[0-9]{1,3})?$ ]] || falha "fator: número como 2.5"
+          awk -v f="$FATOR" 'BEGIN { exit !(f >= 0.5) }' || falha "fator: 0.5 ou mais"
+          [[ "$AMOSTRA" =~ ^(true|false)$ ]] || falha "amostra: true ou false"
+          [[ "$ACEITAR_OUTRO_CODIGO" =~ ^(true|false)$ ]] || falha "aceitar_outro_codigo: true ou false"
+          if [[ "$AMOSTRA" == "false" ]]; then
+            if [[ "$RODADA" != "1" && -z "$RUN_ANTERIOR" ]]; then falha "a rodada $RODADA pede run_anterior"; fi
+            if [[ "$FORMATO" == "9max" && "$RODADA" == "1" && -z "$RUN_BASE" ]]; then falha "o 9-max pede run_base"; fi
+          fi
+          echo "entradas: $FORMATO, rodada $RODADA, $PARTES partes, fator $FATOR, amostra $AMOSTRA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (a versão de solver/rust-toolchain.toml)
+        run: |
+          set -euo pipefail
+          canal=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' rust-toolchain.toml)
+          [[ "$canal" =~ ^1\.[0-9]+\.[0-9]+$ ]] || { echo "::error::rust-toolchain.toml sem versão fixa"; exit 1; }
+          rustup toolchain install "$canal" --profile minimal && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: solver
+      - name: Compilar
+        run: cargo build --release --locked --bins
+      # tar para manter a permissão de execução (o upload de artifact perde)
+      - name: Empacotar os binários
+        run: tar -C target/release -czf binarios.tgz preflop-realizacao preflop-resolver preflop-equity preflop-exportar medir-realizacao
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binarios
+          path: solver/binarios.tgz
+          retention-days: 7
+
+  equity:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (a versão de solver/rust-toolchain.toml)
+        run: |
+          set -euo pipefail
+          canal=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' rust-toolchain.toml)
+          [[ "$canal" =~ ^1\.[0-9]+\.[0-9]+$ ]] || { echo "::error::rust-toolchain.toml sem versão fixa"; exit 1; }
+          rustup toolchain install "$canal" --profile minimal && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: solver
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      # as tabelas só mudam se o código delas mudar (a de 3 jogadores tem semente fixa por trio)
+      - name: Cache das tabelas de equity
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            solver/preflop/dados/equity-hu.bin
+            solver/preflop/dados/equity-3.bin
+          key: equity-v1-${{ hashFiles('solver/src/preflop/equity.rs', 'solver/src/preflop/equity3.rs', 'solver/src/preflop/avaliador.rs', 'solver/src/preflop/classes.rs', 'solver/src/bin/preflop-equity.rs', 'solver/rust-toolchain.toml') }}
+      - name: Calcular as tabelas (só sem cache)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          time ./bin/preflop-equity 2> equity-hu.err; tail -3 equity-hu.err
+          time ./bin/preflop-equity --tres
+      - name: Hash das tabelas
+        run: sha256sum preflop/dados/equity-*.bin | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: cargo test
+        run: |
+          set -o pipefail
+          cargo test --release --locked 2>&1 | tee teste.txt
+          # o push/fold heads-up contra a referência precisa das tabelas acima: tem de ter rodado, não ignorado
+          for t in nash_pushfold_10bb nash_pushfold_15bb; do
+            grep -q "^test $t ... ok$" teste.txt || { echo "::error::o teste $t não rodou"; exit 1; }
+          done
+      - name: Ruído do critério de parada (só na amostra)
+        if: ${{ inputs.amostra }}
+        run: |
+          cargo test --release --locked --test preflop_criterio -- --ignored --nocapture | tee criterio.txt
+          { echo '### Ruído do critério de parada (6-max, rodada 0, três precisões)'; echo '```'; grep -E "^(it|0,)" criterio.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: equity
+          path: |
+            solver/preflop/dados/equity-hu.bin
+            solver/preflop/dados/equity-3.bin
+          retention-days: 7
+
+  amostra:
+    needs: build
+    if: ${{ inputs.amostra }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # tempo na máquina de referência (12 threads, medido em 25/12/2026); o do F8 é um teto
+          - { familia: F4, flop: Kh7d2c, notebook_s: "937.6" }
+          - { familia: F4, flop: 9h8h6c, notebook_s: "544.1" }
+          - { familia: F8, flop: Kh7d2c, notebook_s: "2513.3" }
+    env:
+      FAMILIA: ${{ matrix.familia }}
+      FLOP: ${{ matrix.flop }}
+      NOTEBOOK_S: ${{ matrix.notebook_s }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      - name: Máquina
+        run: nproc && free -g && lscpu | grep -E "Model name|^CPU\(s\)"
+      - name: Solve
+        run: ./bin/medir-realizacao --familias "$FAMILIA" --flops "$FLOP" | tee saida.txt
+      - name: Razão runner / notebook
+        run: |
+          linha=$(grep -E "^$FAMILIA $FLOP \|" saida.txt)
+          s=$(echo "$linha" | awk -F'|' '{print $2}' | awk '{print $1}')
+          razao=$(awk -v a="$s" -v b="$NOTEBOOK_S" 'BEGIN { printf "%.2f", a / b }')
+          {
+            echo "| solve | runner (s) | notebook (s) | runner / notebook |"
+            echo "|---|---|---|---|"
+            echo "| $FAMILIA $FLOP | $s | $NOTEBOOK_S | $razao |"
+            echo
+            echo "$linha"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  preparar:
+    needs: [build, equity]
+    if: ${{ !inputs.amostra }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # baixar o artifact de outra execução (run_anterior, run_base)
+    outputs:
+      partes: ${{ steps.plano.outputs.partes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: equity
+          path: solver/preflop/dados
+      # o artifact de outra execução só é aceito se veio deste workflow, disparado à mão no branch
+      # padrão deste repositório, e se ela terminou com sucesso; o commit dela tem de estar no
+      # branch padrão (o head_branch de uma execução disparada numa tag traz o nome da tag) e é o
+      # que o manifesto do estado tem de dizer
+      - name: Conferir as execuções de onde vem o estado
+        id: origem
+        if: ${{ inputs.rodada != '1' || (inputs.formato == '9max' && inputs.rodada == '1') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          padrao=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          conferir() {
+            local id=$1 saida=$2 j sha st
+            j=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+            [[ "$(jq -r .path <<<"$j")" == ".github/workflows/preflop.yml" ]] || { echo "::error::run $id não é do preflop.yml"; exit 1; }
+            [[ "$(jq -r .event <<<"$j")" == "workflow_dispatch" ]] || { echo "::error::run $id não foi disparado à mão"; exit 1; }
+            [[ "$(jq -r .head_branch <<<"$j")" == "$padrao" ]] || { echo "::error::run $id não é do branch $padrao"; exit 1; }
+            [[ "$(jq -r .head_repository.full_name <<<"$j")" == "$GITHUB_REPOSITORY" ]] || { echo "::error::run $id é de outro repositório"; exit 1; }
+            [[ "$(jq -r .conclusion <<<"$j")" == "success" ]] || { echo "::error::run $id não terminou com sucesso"; exit 1; }
+            sha=$(jq -r .head_sha <<<"$j")
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::run $id sem head_sha válido"; exit 1; }
+            st=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$padrao" --jq .status)
+            [[ "$st" == "identical" || "$st" == "ahead" ]] || { echo "::error::o commit do run $id não está no branch $padrao"; exit 1; }
+            echo "run $id: commit $sha (no branch $padrao)"
+            echo "$saida=$sha" >> "$GITHUB_OUTPUT"
+          }
+          if [[ "$RODADA" != "1" ]]; then conferir "$RUN_ANTERIOR" sha_anterior; fi
+          if [[ "$FORMATO" == "9max" && "$RODADA" == "1" ]]; then conferir "$RUN_BASE" sha_base; fi
+      - name: Estado da rodada anterior
+        if: ${{ inputs.rodada != '1' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: estado-${{ inputs.formato }}
+          path: estado-anterior
+          run-id: ${{ inputs.run_anterior }}
+          github-token: ${{ github.token }}
+      - name: Abrir o estado da rodada anterior
+        if: ${{ inputs.rodada != '1' }}
+        env:
+          SHA_ESPERADO: ${{ steps.origem.outputs.sha_anterior }}
+        run: bash nuvem/estado.sh abrir ../estado-anterior/estado.tgz "$FORMATO" "$((RODADA - 1))" && ls preflop/saida
+      # critério de parada (README, "Quantas rodadas"): a rodada N só roda se a N - 1 não convergiu
+      - name: Critério de parada (a rodada anterior pede esta?)
+        if: ${{ inputs.rodada != '1' }}
+        run: |
+          set -euo pipefail
+          ant="preflop/saida/${FORMATO}-r$((RODADA - 1)).json"
+          test -f "$ant" || { echo "::error::falta $ant"; exit 1; }
+          c=$(jq -r .convergiu "$ant")
+          [[ "$c" =~ ^(true|false|null)$ ]] || { echo "::error::$ant sem o campo convergiu"; exit 1; }
+          if [[ "$c" == "true" ]]; then
+            echo "::error::a rodada $((RODADA - 1)) convergiu: pelo critério de parada não há rodada $RODADA (publique a execução da rodada $((RODADA - 1)))"
+            exit 1
+          fi
+          echo "rodada $((RODADA - 1)) não convergiu: segue a rodada $RODADA"
+      - name: Realização final do 6-max (base do 9-max)
+        if: ${{ inputs.formato == '9max' && inputs.rodada == '1' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: estado-6max
+          path: base-6max
+          run-id: ${{ inputs.run_base }}
+          github-token: ${{ github.token }}
+      - name: Copiar a base do 9-max
+        if: ${{ inputs.formato == '9max' && inputs.rodada == '1' }}
+        env:
+          SHA_ESPERADO: ${{ steps.origem.outputs.sha_base }}
+        run: |
+          set -euo pipefail
+          # abre o estado do 6-max numa cópia do solver (sem a rodada: a base é a final de qualquer uma)
+          # e traz só a realização final dele
+          mkdir -p ../base-6max/x && cp -R nuvem src Cargo.toml Cargo.lock rust-toolchain.toml ../base-6max/x/
+          (cd ../base-6max/x && bash nuvem/estado.sh abrir ../estado.tgz 6max)
+          mkdir -p preflop/realizacao/6max
+          cp -R ../base-6max/x/preflop/realizacao/6max/final preflop/realizacao/6max/
+          ls preflop/realizacao/6max/final
+      - name: Pré-flop com a semente (rodada 0)
+        if: ${{ inputs.rodada == '1' }}
+        run: ./bin/preflop-resolver --config "preflop/config/$FORMATO.json" --ate-rodada 0
+      - name: Spots da rodada
+        run: |
+          spots="preflop/saida/${FORMATO}-r$((RODADA - 1))-spots.json"
+          test -f "$spots" || { echo "::error::falta $spots"; exit 1; }
+          sha256sum "$spots"
+      - name: Plano
+        id: plano
+        run: |
+          set -o pipefail
+          {
+            echo "### Plano: $FORMATO, rodada $RODADA, $PARTES partes, fator $FATOR"
+            echo '```'
+            ./bin/preflop-realizacao --config "preflop/config/$FORMATO.json" --rodada "$RODADA" --planejar "$PARTES" --fator "$FATOR"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          json=$(./bin/preflop-realizacao --config "preflop/config/$FORMATO.json" --rodada "$RODADA" --planejar "$PARTES" --fator "$FATOR" --json)
+          echo "partes=$(echo "$json" | jq -c .partes)" >> "$GITHUB_OUTPUT"
+      # num tar só: centenas de brutos sobem mais rápido e a estrutura das pastas não depende de
+      # quais existem
+      - name: Empacotar a entrada das partes
+        run: mkdir -p preflop/realizacao && tar -C preflop -czf entrada.tgz saida realizacao
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: entrada
+          path: solver/entrada.tgz
+          retention-days: 7
+
+  parte:
+    needs: [build, preparar]
+    if: ${{ !inputs.amostra && needs.preparar.outputs.partes != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        parte: ${{ fromJSON(needs.preparar.outputs.partes) }}
+    env:
+      PARTE: ${{ matrix.parte }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: entrada
+          path: solver
+      - run: tar -C preflop -xzf entrada.tgz
+      # abaixo das 6 h do job, para o upload ainda rodar com o que a parte terminou
+      - name: Parte
+        timeout-minutes: 340
+        run: |
+          set -o pipefail
+          [[ "$PARTE" =~ ^[0-9]{1,2}$ ]] || { echo "::error::parte inválida"; exit 1; }
+          nproc && free -g
+          ./bin/preflop-realizacao --config "preflop/config/$FORMATO.json" --rodada "$RODADA" \
+            --parte "$PARTE" --de "$PARTES" --fator "$FATOR" --saida-parte ../parte-out | tee resumo.txt
+          { echo "### Parte $PARTE"; grep -E '^\|' resumo.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # mesmo se a parte falhar ou estourar o tempo: os brutos que terminaram sobem e o
+      # "Re-run failed jobs" só refaz o que falta
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: parte-${{ matrix.parte }}
+          path: parte-out
+          if-no-files-found: error
+          retention-days: 7
+
+  final:
+    needs: [build, equity, preparar, parte]
+    if: ${{ !inputs.amostra && !cancelled() && needs.preparar.result == 'success' && (needs.parte.result == 'success' || needs.parte.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      cenarios: ${{ steps.cenarios.outputs.cenarios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: equity
+          path: solver/preflop/dados
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: entrada
+          path: solver
+      - run: tar -C preflop --no-same-owner -xzf entrada.tgz
+      # cada parte numa subpasta: partes/parte-1, partes/parte-2, ...
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.parte.result == 'success' }}
+        with:
+          pattern: parte-*
+          path: partes
+      - name: Juntar as partes
+        run: |
+          set -o pipefail
+          mkdir -p ../partes
+          ./bin/preflop-realizacao --config "preflop/config/$FORMATO.json" --rodada "$RODADA" --juntar ../partes | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Pré-flop da rodada (laço de ponto fixo)
+        run: |
+          set -o pipefail
+          ./bin/preflop-resolver --config "preflop/config/$FORMATO.json" --ate-rodada "$RODADA" | tee resolver.txt
+          { echo '### Resolver'; echo '```'; grep -E "^(rodada|fim|aviso|spots)" resolver.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # com as partes juntadas, o laço não resolve nada no pós-flop
+          grep -q " 0 solves pós-flop" resolver.txt || { echo "::error::o resolver fez solves pós-flop: faltava bruto"; exit 1; }
+      # o que a rodada pede a seguir (README, "Quantas rodadas")
+      - name: Critério de parada
+        run: |
+          set -euo pipefail
+          f="preflop/saida/${FORMATO}-final.json"
+          rod=$(jq -r .rodada "$f"); conv=$(jq -r .convergiu "$f"); amort=$(jq -r .amortecida "$f")
+          [[ "$rod" =~ ^[0-9]+$ && "$conv" =~ ^(true|false|null)$ && "$amort" =~ ^(true|false)$ ]] || { echo "::error::$f sem os campos do critério"; exit 1; }
+          if [[ "$conv" == "true" ]]; then
+            msg="a rodada $rod convergiu: fim do $FORMATO; publique esta execução (solver/nuvem/publicar_release.py)"
+          elif [[ "$amort" == "true" ]]; then
+            msg="a rodada $rod não convergiu e é a última: a solução final usa o R amortecido; fim do $FORMATO; publique esta execução"
+          else
+            msg="a rodada $rod não convergiu: rode a rodada $((rod + 1)) com run_anterior = $GITHUB_RUN_ID"
+          fi
+          echo "$msg"
+          { echo '### Critério de parada'; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+      # o estado e a solução sobem logo depois do pré-flop: os cenários e a exportação vêm depois
+      # e não podem fazer a rodada se perder
+      - name: Empacotar o estado
+        run: bash nuvem/estado.sh empacotar "$FORMATO" "$RODADA"
+      - name: Estado para a próxima rodada
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: estado-${{ inputs.formato }}
+          path: solver/estado.tgz
+          retention-days: 90
+      - name: Solução da rodada
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solucao-${{ inputs.formato }}-r${{ inputs.rodada }}
+          path: |
+            solver/preflop/saida/${{ inputs.formato }}-r${{ inputs.rodada }}*.json
+            solver/preflop/saida/${{ inputs.formato }}-r0.json
+            solver/preflop/saida/${{ inputs.formato }}-r${{ inputs.rodada }}-spots.json
+            solver/preflop/saida/${{ inputs.formato }}-final.json
+            solver/preflop/realizacao/${{ inputs.formato }}/r${{ inputs.rodada }}
+            solver/preflop/realizacao/${{ inputs.formato }}/final
+            solver/preflop/manifesto-estado.json
+          retention-days: 90
+      - name: Exportar as tabelas da mesa
+        run: |
+          set -o pipefail
+          mkdir -p ../ranges
+          ./bin/preflop-exportar --config "preflop/config/$FORMATO.json" --destino ../ranges --flops 15 | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -la ../ranges
+      - name: Nível 3 (EV por posição e R final por família)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nivel3-${{ inputs.formato }}-r${{ inputs.rodada }}
+          path: |
+            solver/preflop/saida/${{ inputs.formato }}-ev-posicao.json
+            solver/preflop/saida/${{ inputs.formato }}-folhas.json
+            solver/preflop/realizacao/${{ inputs.formato }}/final/*.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Tabela da mesa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ranges-${{ inputs.formato }}-r${{ inputs.rodada }}-parte-mesa
+          path: ranges
+          if-no-files-found: error
+          retention-days: 7
+      - name: Cenários do formato
+        id: cenarios
+        run: |
+          case "$FORMATO" in
+            6max) c='["6max-iso-HJ","6max-iso-CO","6max-squeeze-CO","6max-squeeze-BTN"]' ;;
+            9max) c='["9max-iso-MP"]' ;;
+          esac
+          echo "cenarios=$c" >> "$GITHUB_OUTPUT"
+
+  # um cenário por job: cada um tem o seu tempo e um teto de iterações (CENARIO_MAX_ITER)
+  cenarios:
+    needs: [build, equity, final]
+    if: ${{ !inputs.amostra && !cancelled() && needs.final.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        cenario: ${{ fromJSON(needs.final.outputs.cenarios) }}
+    env:
+      CENARIO: ${{ matrix.cenario }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binarios
+          path: solver
+      - run: mkdir -p bin && tar -C bin -xzf binarios.tgz
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: equity
+          path: solver/preflop/dados
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: estado-${{ inputs.formato }}
+          path: estado
+      - name: Abrir o estado desta rodada
+        env:
+          SHA_ESPERADO: ${{ github.sha }}
+        run: bash nuvem/estado.sh abrir ../estado/estado.tgz "$FORMATO" "$RODADA"
+      - name: Cenário (só pré-flop, com o R final da mesa)
+        timeout-minutes: 340
+        run: |
+          set -o pipefail
+          [[ "$CENARIO" =~ ^[0-9A-Za-z-]+$ && -f "preflop/config/$CENARIO.json" ]] || { echo "::error::cenário inválido"; exit 1; }
+          ./bin/preflop-resolver --config "preflop/config/$CENARIO.json" --ate-rodada 0 --max-iter "$CENARIO_MAX_ITER" | tee "resolver-$CENARIO.txt"
+          grep -E "^(r0|fim)" "resolver-$CENARIO.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exportar a tabela do cenário
+        run: |
+          set -o pipefail
+          mkdir -p ../ranges
+          ./bin/preflop-exportar --config "preflop/config/$CENARIO.json" --destino ../ranges --flops 15 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Solução do cenário
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solucao-${{ matrix.cenario }}-r${{ inputs.rodada }}
+          path: |
+            solver/preflop/saida/${{ matrix.cenario }}-r0.json
+            solver/preflop/saida/${{ matrix.cenario }}-final.json
+            solver/preflop/saida/${{ matrix.cenario }}-ev-posicao.json
+            solver/preflop/saida/${{ matrix.cenario }}-folhas.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Tabela do cenário
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ranges-${{ inputs.formato }}-r${{ inputs.rodada }}-parte-${{ matrix.cenario }}
+          path: ranges
+          if-no-files-found: error
+          retention-days: 7
+
+  # as tabelas exportadas num artifact só: a da mesa e as dos cenários que terminaram
+  ranges:
+    needs: [final, cenarios]
+    if: ${{ !inputs.amostra && !cancelled() && needs.final.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ranges-${{ inputs.formato }}-r${{ inputs.rodada }}-parte-*
+          path: ranges
+          merge-multiple: true
+      - name: Conferir
+        working-directory: .
+        env:
+          CENARIOS: ${{ needs.cenarios.result }}
+        run: |
+          ls -la ranges
+          { echo '### Tabelas exportadas'; ls ranges; echo "cenários: $CENARIOS"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tabelas exportadas
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ranges-${{ inputs.formato }}-r${{ inputs.rodada }}
+          path: ranges
+          if-no-files-found: error
+          retention-days: 90

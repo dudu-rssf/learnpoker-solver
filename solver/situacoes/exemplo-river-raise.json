@@ -1,0 +1,21 @@
+{
+  "id": "exemplo-river-raise",
+  "trilha": "exemplo",
+  "nivel": 4,
+  "conceitos": ["raise no river"],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "BTN",
+  "historico": [],
+  "pote_bb": 10,
+  "stack_bb": 30,
+  "board": "KsQh7d4c2s",
+  "ranges": { "oop": "QQ", "ip": "KK,65s" },
+  "arvore": {
+    "flop": { "oop": { "apostas": "50%", "aumentos": "3x" }, "ip": { "apostas": "50%", "aumentos": "3x" } },
+    "turn": { "oop": { "apostas": "50%", "aumentos": "3x" }, "ip": { "apostas": "50%", "aumentos": "3x" } },
+    "river": { "oop": { "apostas": "50%", "aumentos": "3x" }, "ip": { "apostas": "50%", "aumentos": "3x" } },
+    "limiar_allin": 3.0
+  },
+  "explicacao": "Exemplo de teste: river com aposta de meio pote e aumento de 3x."
+}

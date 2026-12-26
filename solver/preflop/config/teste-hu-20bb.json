@@ -1,0 +1,16 @@
+{
+  "formato": "hu-20bb",
+  "posicoes": ["SB", "BB"],
+  "ordem_pos_flop": ["BB", "SB"],
+  "stack_bb": 20.0,
+  "sb_bb": 0.5,
+  "tamanhos": {
+    "open": 2.5, "open_sb": 2.5, "tres_ip": 7.5, "tres_oop": 7.5, "tres_bb_vs_sb": 7.5,
+    "squeeze_por_caller": 0.0, "quatro": 20.0, "quatro_vs_squeeze": 20.0,
+    "bvb_limp_raise": 3.5, "bvb_tres_limp": 20.0, "bvb_quatro_limp": 20.0, "bvb_quatro_raise": 20.0
+  },
+  "max_no_flop_simples": 2,
+  "max_no_flop_3bet": 2,
+  "limp_so_sb": true,
+  "rake": { "taxa": 0.05, "teto_bb": 3.0 }
+}
