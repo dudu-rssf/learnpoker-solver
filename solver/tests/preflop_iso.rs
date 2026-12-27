@@ -248,7 +248,9 @@ fn cenario_diz_a_rodada_da_mesa() {
     assert!(erro.contains("mistura rodadas"), "{erro}");
     // o alarme de conservação também vale para o cenário (só a rodada 0): os dois números ficam
     // na solução e no EV por posição, e com o teto abaixo de qualquer excesso sai o aviso
-    assert_eq!(sol.excesso_realizacao_bb100, sol.lacuna_conservacao_bb100 - sol.lacuna_r1_bb100);
+    // a diferença é feita antes de gravar e os três números são lidos de volta do JSON um a um: o
+    // último bit pode não fechar (0,3504336917377532 contra 0,35043369173775324)
+    assert!((sol.excesso_realizacao_bb100 - (sol.lacuna_conservacao_bb100 - sol.lacuna_r1_bb100)).abs() < 1e-12);
     assert!(sol.excesso_realizacao_bb100.abs() < 1.0, "{}", sol.excesso_realizacao_bb100);
     assert!(res.avisos.iter().all(|a| !a.contains("excesso")), "{:?}", res.avisos);
     assert!((ev.excesso_realizacao_bb100 - (ev.lacuna_com_r_bb100 - ev.lacuna_conservacao_bb100)).abs() < 0.011, "{ev:?}");

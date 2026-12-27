@@ -965,6 +965,10 @@ pub fn rodar(p: &ParametrosLaco, hu: &EquityHu, tres: Option<&Equity3>, log: &mu
         let e_nova = nova.estrategia();
         let evs: BTreeMap<usize, Vec<Vec<f64>>> = ctx.curados.iter().map(|&i| (i, ev_por_acao(&j, &e_nova, i))).collect();
         let m = mudanca_com_ev(a, &sol.estrategia(), &e_nova, &ctx.curados, &evs);
+        // a mudança como volta do JSON: o serde_json (sem float_roundtrip) não devolve todo f64 no
+        // último bit, e a comparação com a gravada regravaria a solução numa retomada sem nada a
+        // resolver (com o motor de 26/12/2026, o teste `retoma` pegou isso)
+        let m: Mudanca = serde_json::from_str(&serde_json::to_string(&m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         // o alarme de conservação: com o R desta rodada o jogo não pode criar (nem destruir) valor;
         // o aviso já saiu em `solucao`
         let ok = convergiu_com_alarme(&m, nova.excesso_realizacao_bb100, p.max_excesso_bb100);

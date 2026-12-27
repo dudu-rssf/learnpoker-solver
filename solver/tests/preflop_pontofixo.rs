@@ -204,7 +204,9 @@ fn converge_em_duas() {
     // heads-up: o card removal é exato e a soma fecha, com o R da rodada e o rake pós-flop (ρ)
     assert!(s2.lacuna_conservacao_bb100.abs() < 1e-4, "{}", s2.lacuna_conservacao_bb100);
     assert!(s2.lacuna_r1_bb100.abs() < 1e-4, "{}", s2.lacuna_r1_bb100);
-    assert_eq!(s2.excesso_realizacao_bb100, s2.lacuna_conservacao_bb100 - s2.lacuna_r1_bb100);
+    // a diferença é feita antes de gravar e os três números são lidos de volta do JSON um a um: o
+    // último bit pode não fechar (0,3504336917377532 contra 0,35043369173775324)
+    assert!((s2.excesso_realizacao_bb100 - (s2.lacuna_conservacao_bb100 - s2.lacuna_r1_bb100)).abs() < 1e-12);
     assert!(r.avisos.iter().all(|a| !a.contains("excesso")), "{:?}", r.avisos);
     // R medido = 0,95 em todas as famílias e classes
     for fam in ["HU-limp", "HU-limp-raise", "HU-raise", "HU-3bet"] {
