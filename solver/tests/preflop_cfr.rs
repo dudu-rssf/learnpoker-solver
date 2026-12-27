@@ -215,3 +215,83 @@ fn pushfold_10bb() {
     let s = classe("72o").unwrap();
     println!("SB 72o: push {:.3} (freq {:.3})", ev[1][s], e.por_no[0][169 + s]);
 }
+
+// ---------- Nó fora do caminho: a ameaça congelada (defeito da rodada 2 do 6-max, 26/12/2026) ----------
+
+/// Três jogadores, uma mão cada, soma zero. A abre ou desiste; contra o open, B dá 3-bet ou fold;
+/// contra o 3-bet, C dá o "lock" (cold 4-bet que tira A da mão, como no 6-max, onde o opener
+/// só tem fold contra o cold 4-bet) ou fold; sem o lock, A paga ou desiste.
+/// Com B e C uniformes (o começo do DCFR), o open de A perde (−0,75), A para de abrir na
+/// iteração 1 e, sem alcance de A, os nós de B e C nunca mais aprendem. Mas o lock é bom para C
+/// (+8) e, com ele, o 3-bet é ruim para B (−2 contra 0): a resposta racional de B é fold, e aí o
+/// open de A vale +1.
+struct Ameaca {
+    nos: Vec<(usize, Vec<FilhoJ>, Option<usize>, f64)>,
+}
+
+/// Valor de cada folha para [A, B, C].
+const FOLHAS_AMEACA: [[f64; 3]; 5] = [
+    [0.0, 0.0, 0.0],   // A desiste antes do open
+    [1.0, 0.0, -1.0],  // open, B fold
+    [-6.0, -2.0, 8.0], // open, 3-bet, lock de C
+    [-1.0, 2.0, -1.0], // open, 3-bet, C fold, A fold
+    [3.0, -2.0, -1.0], // open, 3-bet, C fold, A paga
+];
+
+fn ameaca() -> Ameaca {
+    use FilhoJ::{Folha as L, No as N};
+    Ameaca {
+        nos: vec![
+            (0, vec![L(0), N(1)], None, 0.0), // A: desiste, open
+            (1, vec![L(1), N(2)], None, 0.0), // B: fold, 3-bet
+            (2, vec![N(3), L(2)], None, 0.0), // C: fold, lock
+            (0, vec![L(3), L(4)], None, 0.0), // A: fold, call
+        ],
+    }
+}
+
+impl JogoAbstrato for Ameaca {
+    fn n_jogadores(&self) -> usize {
+        3
+    }
+    fn n_maos(&self) -> usize {
+        1
+    }
+    fn n_nos(&self) -> usize {
+        self.nos.len()
+    }
+    fn raiz(&self) -> FilhoJ {
+        FilhoJ::No(0)
+    }
+    fn no(&self, i: usize) -> NoView<'_> {
+        let (j, f, fold, inv) = &self.nos[i];
+        NoView { jogador: *j, filhos: f, fold: *fold, investido: *inv }
+    }
+    fn prior(&self, _: usize) -> &[f64] {
+        &[1.0]
+    }
+    fn condicional(&self) -> &[f64] {
+        &[1.0]
+    }
+    fn valor_folha(&self, folha: usize, jogador: usize, alc: &[Vec<f64>], saida: &mut [f64]) {
+        // o valor esperado pesa o alcance dos outros (um só "combo" de cada)
+        let peso: f64 = (0..3).filter(|&p| p != jogador).map(|p| alc[p][0]).product();
+        saida[0] = peso * FOLHAS_AMEACA[folha][jogador];
+    }
+}
+
+/// Um nó que fica sem alcance (A deixou de abrir com todo o range) continua aprendendo: senão a
+/// ameaça do começo congela e A nunca mais abre (no 6-max, o HJ com 0% de open e 50 bb/100 de
+/// exploitability na rodada 2).
+#[test]
+fn no_fora_do_caminho_continua_aprendendo() {
+    let g = ameaca();
+    let (e, rel) = resolver(&g, 2_000, 0.0, &[]);
+    println!("ameaça: open de A {:.4}, 3-bet de B {:.4}, lock de C {:.4}, {:?}", e.por_no[0][1], e.por_no[1][1], e.por_no[2][1], rel.ganho_br_por_jogador_bb100);
+    assert!(e.por_no[0][1] > 0.99, "A não volta a abrir: {:?}", e.por_no);
+    assert!(e.por_no[1][1] < 0.01, "B segue com o 3-bet que só se sustenta fora do caminho: {:?}", e.por_no);
+    assert!(e.por_no[2][1] > 0.99, "C não aprendeu o lock: {:?}", e.por_no);
+    let v = valores(&g, &e);
+    assert!((v[0] - 1.0).abs() < 0.01, "valor de A {v:?}");
+    assert!(rel.soma_bb100 < 1.0, "{rel:?}");
+}

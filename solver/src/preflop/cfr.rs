@@ -327,10 +327,22 @@ impl<'a, J: JogoAbstrato> Motor<'a, J> {
                     novo[p][h] *= sigma[a * n + h];
                     algum |= novo[p][h] != 0.0;
                 }
-                if !algum {
-                    return None;
+                // Ação fora do caminho (o range inteiro de `p` com probabilidade 0 nela): o valor
+                // dela para o herói é zero, mas, sem alcance, os nós do herói lá embaixo param de
+                // aprender e a estratégia deles congela. Uma ameaça do começo do treino (no 6-max,
+                // o 3-bet de 87% do CO e o cold 4-bet de 96% do BTN contra o open do HJ, que só
+                // tem fold contra o cold 4-bet) fica para sempre e a ação nunca volta (o HJ com 0%
+                // de open na rodada 2, 26/12/2026). No treino, a subárvore é percorrida como se `p`
+                // jogasse a ação com tudo o que chega ao nó, e o valor é descartado: os nós acima
+                // não mudam, e os de baixo aprendem a responder a ela.
+                let fora = !algum;
+                if fora {
+                    if !matches!(modo, Modo::Treino { .. }) || alc[p].iter().all(|&x| x == 0.0) {
+                        return None;
+                    }
+                    novo[p].clone_from(&alc[p]);
                 }
-                if Some(a) == v.fold {
+                let valor = if Some(a) == v.fold {
                     let qp = produto_condicional(self.j.condicional_fold(), &novo[p], n);
                     let fator2: Vec<f64> = (0..n).map(|h| fator[h] * qp[h]).collect();
                     let mut ativos2 = ativos.to_vec();
@@ -355,10 +367,11 @@ impl<'a, J: JogoAbstrato> Motor<'a, J> {
                     } else {
                         mortos
                     };
-                    Some(self.percorrer(v.filhos[a], heroi, &novo, &fator2, &ativos2, m, modo, prof + 1))
+                    self.percorrer(v.filhos[a], heroi, &novo, &fator2, &ativos2, m, modo, prof + 1)
                 } else {
-                    Some(self.percorrer(v.filhos[a], heroi, &novo, fator, ativos, mortos, modo, prof + 1))
-                }
+                    self.percorrer(v.filhos[a], heroi, &novo, fator, ativos, mortos, modo, prof + 1)
+                };
+                (!fora).then_some(valor)
             };
             let partes: Vec<Option<Vec<f64>>> = if prof < PROF_PARALELA {
                 (0..na).into_par_iter().map(filho).collect()
