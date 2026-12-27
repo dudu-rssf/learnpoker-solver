@@ -695,10 +695,8 @@ impl Contexto<'_> {
     ) -> Result<(SolucaoPreflop, PathBuf), String> {
         let caminho = self.caminho_solucao(nome);
         // v3: a folha de flop com a divisão conservativa (26/12/2026); uma solução v2 com o mesmo
-        // R é de outro jogo e não pode ser reaproveitada. v4: o motor que continua treinando os nós
-        // fora do caminho (cfr.rs, 26/12/2026); uma solução v3 pode ser a do HJ com 0% de open
-        // (a rodada 2 do 6-max) e não pode ser lida de volta como se fosse deste motor
-        let mut desc = format!("preflop-v4|{}|{}|{}|", self.hash_config, self.p.max_iter, self.p.alvo_bb100).into_bytes();
+        // R é de outro jogo e não pode ser reaproveitada
+        let mut desc = format!("preflop-v3|{}|{}|{}|", self.hash_config, self.p.max_iter, self.p.alvo_bb100).into_bytes();
         desc.extend(hash_realizacao(r));
         let hash = format!("{:016x}", fnv1a64(&desc));
         if let Ok(mut s) = ler_solucao(&caminho) {
