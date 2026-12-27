@@ -335,9 +335,11 @@ impl<'a, J: JogoAbstrato> Motor<'a, J> {
                 // de open na rodada 2, 26/12/2026). No treino, a subárvore é percorrida como se `p`
                 // jogasse a ação com tudo o que chega ao nó, e o valor é descartado: os nós acima
                 // não mudam, e os de baixo aprendem a responder a ela.
+                // Nó travado (cenário contra perfil declarado): a ação zerada nunca é jogada, nem
+                // na melhor resposta, e treinar a subárvore só gasta tempo (iso-HJ 3x mais lento).
                 let fora = !algum;
                 if fora {
-                    if !matches!(modo, Modo::Treino { .. }) || alc[p].iter().all(|&x| x == 0.0) {
+                    if !matches!(modo, Modo::Treino { .. }) || self.travas[i].is_some() || alc[p].iter().all(|&x| x == 0.0) {
                         return None;
                     }
                     novo[p].clone_from(&alc[p]);
