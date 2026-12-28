@@ -113,10 +113,6 @@
     [
       "check",
       "bet 30.8"
-    ],
-    [
-      "check",
-      "bet 61.7"
     ]
   ],
   "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
