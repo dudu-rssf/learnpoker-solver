@@ -31,7 +31,7 @@
       "acoes": [
         {
           "texto": "SB bet",
-          "bb": 6.9
+          "bb": 15.8
         },
         {
           "texto": "BTN call"
@@ -39,8 +39,8 @@
       ]
     }
   ],
-  "pote_bb": 34.8,
-  "stack_bb": 83.1,
+  "pote_bb": 52.6,
+  "stack_bb": 74.2,
   "board": "Ts9s3h8d",
   "ranges": {
     "oop": "AA,AKo,AKs,AQs,A5s,A4s,KK,KQs,QQ,JJ,TT,76s,65s",
@@ -50,7 +50,7 @@
   "origem": {
     "situacao": "3bet-flop-ts9s3h",
     "caminho": [
-      "bet 6.9",
+      "bet 15.8",
       "call",
       "8d"
     ]
@@ -90,7 +90,7 @@
   "pontos": [
     [],
     [
-      "bet 17.4"
+      "bet 26.3"
     ],
     [
       "check"
