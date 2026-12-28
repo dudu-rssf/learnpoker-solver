@@ -1,0 +1,101 @@
+{
+  "id": "3bet-barrel-7d5d2dtc",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "pote 3-betado",
+    "SPR",
+    "board monotone"
+  ],
+  "formato": "6max",
+  "oop": "SB",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "BTN raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "SB raise",
+          "bb": 10
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "SB bet",
+          "bb": 6.9
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 34.8,
+  "stack_bb": 83.1,
+  "board": "7d5d2dTc",
+  "ranges": {
+    "oop": "AA,AKo,AKs,AQs,A5s,A4s,KK,KQs,QQ,JJ,TT,76s,65s",
+    "ip": "AcQd,AcQh:0.4,AcQs:0.4,AdQc,AdQh,AdQs,AhQc:0.4,AhQd,AhQs:0.4,AsQc:0.4,AsQd,AsQh:0.4,AcQc:0.4,AdQd,AhQh:0.4,AsQs:0.4,AcJc:0.4,AdJd,AhJh:0.4,AsJs:0.4,A5s,KcQc:0.4,KdQd,KhQh:0.4,KsQs:0.4,KcJc:0.4,KdJd,KhJh:0.4,KsJs:0.4,QcJc:0.4,QdJd,QhJh:0.4,QsJs:0.4,JJ,JcTc:0.4,JdTd,JhTh:0.4,JsTs:0.4,TT,Tc9c:0.4,Td9d,Th9h:0.4,Ts9s:0.4,99,9c8c:0.5,9d8d,9h8h:0.5,9s8s:0.5"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "3bet-flop-7d5d2d",
+    "caminho": [
+      "bet 6.9",
+      "call",
+      "Tc"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "50%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "50%, 100%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [],
+    [
+      "bet 17.4"
+    ],
+    [
+      "check"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

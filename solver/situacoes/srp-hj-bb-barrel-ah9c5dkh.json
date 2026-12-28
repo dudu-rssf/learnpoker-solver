@@ -1,0 +1,104 @@
+{
+  "id": "srp-hj-bb-barrel-ah9c5dkh",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "barrel no turn",
+    "board com ás"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "HJ",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "HJ raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "BB check"
+        },
+        {
+          "texto": "HJ bet",
+          "bb": 4.1
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 13.7,
+  "stack_bb": 93.4,
+  "board": "Ah9c5dKh",
+  "ranges": {
+    "oop": "AQo,AQs,AJo,AJs,ATo,ATs,A9o,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KQo:0.05,KJo:0.05,KJs:0.05,KTo:0.05,KTs:0.05,K9s,K8s:0.05,K7s:0.05,K6s:0.05,Kc5c:0.6,Kd5d,Kh5h:0.6,Ks5s:0.6,QQ,QJo:0.05,QJs:0.05,QTo:0.05,QTs:0.05,Q9s,Q8s:0.05,Q7s:0.05,JJ,JTo:0.05,JTs:0.05,J9s,J8s:0.05,J7s:0.05,TT,T9s,T8s:0.05,T7s:0.05,99,98s,97s,96s,88:0.6,87s:0.5,86s:0.5,8c5c:0.6,8d5d,8h5h:0.6,8s5s:0.6,77:0.6,76s:0.5,7c5c:0.6,7d5d,7h5h:0.6,7s5s:0.6,66:0.6,6c5c:0.6,6d5d,6h5h:0.6,6s5s:0.6,64s:0.05,55,5c4c:0.6,5d4d,5h4h:0.6,5s4s:0.6,44:0.6,33:0.6,22:0.6",
+    "ip": "AA,AKo,AKs,AQo,AQs,AJo,AJs,ATo,ATs,A9o,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KK,KQo,KQs,KJo,KJs,KTo,KTs,K9s,K8s,K7s,QQ,QJo,QJs,QTo,QTs,Q9s,Q8s,JJ,JTo,JTs,J9s,J8s,TT,T9s,T8s,99,98s,97s,88,87s,86s,77,76s,75s,66,65s,64s,55,54s,44,33,22"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "srp-hj-bb-flop-ah9c5d",
+    "caminho": [
+      "check",
+      "bet 4.1",
+      "call",
+      "Kh"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "50%, 100%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 13.7"
+    ],
+    [
+      "check",
+      "bet 6.9"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

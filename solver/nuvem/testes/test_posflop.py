@@ -141,6 +141,33 @@ def test_selecao_leva_as_origens(copia, tmp_path, monkeypatch):
     assert {p.stem for p in (copia / "situacoes").glob("*.json")} == ids
 
 
+TREINO_TURN_RIVER = ["treino-barrel-turn", "treino-defesa-turn", "treino-probe-delay", "treino-turn-3bet",
+                     "treino-river-bluff-catch", "treino-river-valor-fino", "treino-river-blefe"]
+
+
+def test_familias_de_turn_e_river_do_treino(copia, tmp_path, monkeypatch):
+    """As famílias de turn e river do treino contínuo existem, cada situação delas tem origem, e a seleção
+    das sete leva junto a cadeia inteira (turn e flop de cada river, flop de cada turn), com os turns e rivers
+    provisórios até o ranges_da_origem.py."""
+    familias = json.loads((copia / "nuvem" / "familias.json").read_text(encoding="utf-8"))["familias"]
+    for f in TREINO_TURN_RIVER:
+        assert familias.get(f), f
+    m = carregar(copia)
+    preparo = preparar(m, tmp_path, monkeypatch, selecao=",".join(TREINO_TURN_RIVER))
+    ids = set(preparo["situacoes"])
+    sit = lambda i: json.loads((copia / "situacoes" / f"{i}.json").read_text(encoding="utf-8"))  # noqa: E731
+    for f in TREINO_TURN_RIVER:
+        for sid in familias[f]:
+            s = sit(sid)
+            assert len(s["board"]) in (8, 10) and s["origem"]["situacao"] in ids, sid
+            assert s["ranges_provisorios"] is True and preparo["situacoes"][sid]["origem"] == s["origem"]["situacao"]
+            cadeia = sid
+            while "origem" in sit(cadeia):
+                cadeia = sit(cadeia)["origem"]["situacao"]
+                assert cadeia in ids, (sid, cadeia)
+            assert len(sit(cadeia)["board"]) == 6
+
+
 def test_selecao_invalida_e_rake(copia, tmp_path, monkeypatch):
     m = carregar(copia)
     with pytest.raises(SystemExit):

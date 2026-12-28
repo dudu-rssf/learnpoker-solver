@@ -1,0 +1,101 @@
+{
+  "id": "3bet-bb-btn-barrel-adks5hkd",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "pote 3-betado",
+    "SPR",
+    "board com ás"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "BTN raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB raise",
+          "bb": 10
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "BB bet",
+          "bb": 15.4
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 51.3,
+  "stack_bb": 74.6,
+  "board": "AdKs5hKd",
+  "ranges": {
+    "oop": "AA,AKo,AKs,AQo,AQs,AJs,A5s,A4s,A3s,A2s,KK,KQs,KJs,K9s,QQ,QTs,JJ,J9s,TT,T8s,97s,86s,75s,64s,54s",
+    "ip": "AQo,AQs,AJo,AJs,ATs,A9s,A8s,A7s,A6s,KQo,KQs,KJs,KTs,K9s,QJs:0.5,QTs:0.5,Q9s:0.05,JJ:0.6,JTs:0.5,J9s:0.05,TT:0.6,T9s:0.05,T8s:0.05,99:0.6,98s:0.05,97s:0.05,88:0.6,87s:0.05,77:0.6,76s:0.05,66:0.6,6c5c:0.6,6d5d:0.6,6h5h,6s5s:0.6,55,5c4c:0.6,5d4d:0.6,5h4h,5s4s:0.6"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "3bet-bb-btn-flop-adks5h",
+    "caminho": [
+      "bet 15.4",
+      "call",
+      "Kd"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "50%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "50%, 100%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [],
+    [
+      "bet 25.7"
+    ],
+    [
+      "check"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

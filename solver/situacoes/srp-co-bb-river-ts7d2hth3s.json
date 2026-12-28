@@ -1,0 +1,123 @@
+{
+  "id": "srp-co-bb-river-ts7d2hth3s",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "river",
+    "board seco"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "CO",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "CO raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "BB check"
+        },
+        {
+          "texto": "CO bet",
+          "bb": 4.1
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    },
+    {
+      "rua": "turn",
+      "acoes": [
+        {
+          "texto": "BB check"
+        },
+        {
+          "texto": "CO bet",
+          "bb": 6.9
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 27.5,
+  "stack_bb": 86.5,
+  "board": "Ts7d2hTh3s",
+  "ranges": {
+    "oop": "AhJh:0.4,ATo,ATs,Ah9h:0.05,Ah8h:0.05,A7o,A7s,Ah6h:0.05,Ah5h:0.05,Ah4h:0.05,Ah3h:0.05,Ac2c:0.6,Ad2d:0.6,Ah2h,As2s:0.6,KhJh:0.4,KTo,KTs,Kh9h:0.05,Kh8h:0.05,K7s,Kh6h:0.05,Kh5h:0.05,Kh4h:0.05,Kh3h:0.05,QhJh:0.4,QTo,QTs,Qh9h:0.05,Qh8h:0.05,Q7s,Qh6h:0.05,Qh5h:0.05,JJ,JTo,JTs,J9o:0.25,Jc9c:0.25,Jd9d:0.25,Jh9h:0.5,Js9s:0.25,Jc8c:0.25,Jd8d:0.25,Jh8h:0.5,Js8s:0.25,J7s,Jh6h:0.05,TT,T9o,T9s,T8s,T7s,T6s,99:0.6,98o,98s,97s,9c6c:0.25,9d6d:0.25,9h6h:0.5,9s6s:0.25,9h5h:0.05,88:0.6,87s,8c6c:0.25,8d6d:0.25,8h6h:0.5,8s6s:0.25,8h5h:0.05,77,76s,75s,74s,66:0.36,6h5h:0.05,6h4h:0.05,6h3h:0.05,55:0.36,5h4h:0.05,5h3h:0.05,44:0.36,4h3h:0.05,33:0.36,22",
+    "ip": "AA,AKo:0.35,AcKc:0.35,AdKd:0.35,AhKh:0.8,AsKs:0.35,AQo:0.35,AcQc:0.35,AdQd:0.35,AhQh:0.8,AsQs:0.35,AJo:0.35,AcJc:0.35,AdJd:0.35,AhJh:0.8,AsJs:0.35,ATo,ATs,A9o:0.35,Ac9c:0.35,Ad9d:0.35,Ah9h:0.8,As9s:0.35,A8o:0.35,Ac8c:0.35,Ad8d:0.35,Ah8h:0.8,As8s:0.35,A7o,A7s,Ac6c:0.35,Ad6d:0.35,Ah6h:0.8,As6s:0.35,Ac5c:0.35,Ad5d:0.35,Ah5h:0.8,As5s:0.35,Ac4c:0.35,Ad4d:0.35,Ah4h:0.8,As4s:0.35,Ac3c:0.35,Ad3d:0.35,Ah3h:0.8,As3s:0.35,A2s,KK,KQo:0.35,KcQc:0.35,KdQd:0.35,KhQh:0.8,KsQs:0.35,KJo:0.35,KcJc:0.35,KdJd:0.35,KhJh:0.8,KsJs:0.35,KTo,KTs,K9o:0.35,Kc9c:0.35,Kd9d:0.35,Kh9h:0.8,Ks9s:0.35,Kc8c:0.35,Kd8d:0.35,Kh8h:0.8,Ks8s:0.35,K7s,Kc6c:0.35,Kd6d:0.35,Kh6h:0.8,Ks6s:0.35,Kc5c:0.35,Kd5d:0.35,Kh5h:0.8,Ks5s:0.35,QQ,QJo:0.35,QcJc:0.35,QdJd:0.35,QhJh:0.8,QsJs:0.35,QTo,QTs,Q9o:0.35,Qc9c:0.35,Qd9d:0.35,Qh9h:0.8,Qs9s:0.35,Qc8c:0.35,Qd8d:0.35,Qh8h:0.8,Qs8s:0.35,Q7s,JJ,JTo,JTs,J9o:0.5,Jc9c:0.5,Jd9d:0.5,Jh9h:0.8,Js9s:0.5,Jc8c:0.5,Jd8d:0.5,Jh8h:0.8,Js8s:0.5,J7s,TT,T9o,T9s,T8s,T7s,99:0.3,98s:0.8,97s,9c6c:0.5,9d6d:0.5,9h6h:0.8,9s6s:0.5,88:0.3,87s,8c6c:0.5,8d6d:0.5,8h6h:0.8,8s6s:0.5,77,76s,75s,66:0.3,6c5c:0.35,6d5d:0.35,6h5h:0.8,6s5s:0.35,6c4c:0.35,6d4d:0.35,6h4h:0.8,6s4s:0.35,55:0.3,5c4c:0.35,5d4d:0.35,5h4h:0.8,5s4s:0.35,44:0.3,33:0.3,22"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "srp-co-bb-barrel-ts7d2hth",
+    "caminho": [
+      "check",
+      "bet 6.9",
+      "call",
+      "3s"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%, 150%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 20.6"
+    ],
+    [
+      "check",
+      "bet 41.3"
+    ],
+    [
+      "check",
+      "bet 9.1"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

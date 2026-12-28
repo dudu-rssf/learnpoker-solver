@@ -1,0 +1,109 @@
+{
+  "id": "3bet-btn-co-barrel-8c6c3dkh",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "pote 3-betado",
+    "SPR",
+    "board com flush draw"
+  ],
+  "formato": "6max",
+  "oop": "CO",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "CO raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BTN raise",
+          "bb": 8.5
+        },
+        {
+          "texto": "CO call"
+        }
+      ]
+    },
+    {
+      "rua": "flop",
+      "acoes": [
+        {
+          "texto": "CO check"
+        },
+        {
+          "texto": "BTN bet",
+          "bb": 6.1
+        },
+        {
+          "texto": "CO call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 30.7,
+  "stack_bb": 85.4,
+  "board": "8c6c3dKh",
+  "ranges": {
+    "oop": "AQo:0.4,AcQc,AdQd:0.4,AhQh:0.4,AsQs:0.4,AcJc,AdJd:0.4,AhJh:0.4,AsJs:0.4,AcTc,AdTd:0.4,AhTh:0.4,AsTs:0.4,Ac5c,Ad5d:0.05,Ah5h:0.05,As5s:0.05,KcQc,KdQd:0.4,KhQh:0.4,KsQs:0.4,KcJc,KdJd:0.4,KhJh:0.4,KsJs:0.4,KcTc,KdTd:0.4,KhTh:0.4,KsTs:0.4,QQ,QcJc,QdJd:0.4,QhJh:0.4,QsJs:0.4,JJ,JcTc,JdTd:0.4,JhTh:0.4,JsTs:0.4,TT,Tc9c,Td9d:0.5,Th9h:0.5,Ts9s:0.5,99,98s,88",
+    "ip": "AA,AKo,AKs,A5s,A4s,KK,K9s,QTs,J9s,T8s,76s,65s"
+  },
+  "ranges_provisorios": true,
+  "origem": {
+    "situacao": "3bet-btn-co-flop-8c6c3d",
+    "caminho": [
+      "check",
+      "bet 6.1",
+      "call",
+      "Kh"
+    ]
+  },
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "50%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "50%, 100%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 15.4"
+    ],
+    [
+      "check",
+      "bet 30.7"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}
