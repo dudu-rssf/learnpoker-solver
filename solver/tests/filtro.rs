@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use solver_learnpoker::extrair::{MaoNoPonto, OpcaoMao, Ponto};
-use solver_learnpoker::filtro::{pontos_padrao, selecionar, tipo_da_mao, TipoMao};
+use solver_learnpoker::filtro::{pontos_padrao, selecionar, selecionar_ate, tipo_da_mao, TipoMao, MAX_POR_PONTO};
 use solver_learnpoker::jogo::{montar, resolver};
 use solver_learnpoker::extrair::extrair;
 use solver_learnpoker::situacao::ler_situacao;
@@ -93,6 +93,29 @@ fn seis_maos() -> Vec<MaoNoPonto> {
 fn no_maximo_tres_e_variedade() {
     // primeiro uma por melhor ação (a de maior gap), depois o maior gap que sobra
     assert_eq!(nomes(&selecionar(&ponto(15.0, seis_maos()))), ["AhKh", "QhQd", "AdQd"]);
+}
+
+#[test]
+fn limite_maior_comeca_pelas_mesmas_maos() {
+    let p = ponto(15.0, seis_maos());
+    let todas = selecionar_ate(&p, 100);
+    // a ordem de escolha continua: uma por melhor ação, depois o maior gap
+    assert_eq!(
+        todas.iter().map(|(m, o)| (m.mao.as_str(), *o)).collect::<Vec<_>>(),
+        [("AhKh", 1), ("QhQd", 2), ("AdQd", 3), ("AcJc", 4), ("AsTs", 5), ("JhJd", 6)]
+    );
+    // as de ordem até 3 são as do padrão; um limite no meio corta na mesma ordem
+    let padrao: Vec<MaoNoPonto> = todas.iter().filter(|(_, o)| *o <= MAX_POR_PONTO).map(|(m, _)| m.clone()).collect();
+    assert_eq!(padrao, selecionar(&p));
+    assert_eq!(selecionar_ate(&p, 4), todas[..4].to_vec());
+}
+
+#[test]
+fn limite_maior_nao_muda_o_filtro() {
+    // gap abaixo do mínimo, frequência baixa e mão repetida da classe continuam fora com qualquer limite
+    let baixa = mao("AhKh", &[("fold", 0.0, 0.6), ("call", 2.0, 0.4)]);
+    let p = ponto(15.0, vec![call_por("AdKd", 0.4), baixa, call_por("QhQd", 2.0), call_por("QsQc", 1.0)]);
+    assert_eq!(selecionar_ate(&p, 100).iter().map(|(m, _)| m.mao.as_str()).collect::<Vec<_>>(), ["QhQd"]);
 }
 
 #[test]
@@ -359,7 +382,7 @@ fn gerar_grava_as_linhas_do_conversor() {
     let chaves = [
         "situacao", "caminho", "jogador", "board", "pote_inicio_rua_bb", "aposta_rua_bb",
         "stack_inicio_rua_bb", "mao", "opcoes", "exploitability_pct_pote", "versao_solver", "alcance_linha",
-        "equity", "tipo_mao", "ranges_provisorios", "impressao",
+        "equity", "tipo_mao", "ordem", "ranges_provisorios", "impressao",
     ];
     let impressao = solver_learnpoker::situacao::ler_situacao(&s).unwrap().impressao;
     let mut ordem = Vec::new();
@@ -382,6 +405,8 @@ fn gerar_grava_as_linhas_do_conversor() {
         let eq = v["equity"].as_f64().unwrap();
         assert!((0.0..=1.0).contains(&eq) && casas(&v["equity"], 3), "{linha}");
         assert!(v["tipo_mao"].is_null() || v["tipo_mao"].is_string(), "{linha}");
+        // sem --max-por-ponto: até 3 por ponto (e por tipo de mão)
+        assert!((1..=3).contains(&v["ordem"].as_u64().unwrap()), "{linha}");
         assert!(v["exploitability_pct_pote"].as_f64().unwrap() <= 0.3, "{linha}");
         assert!(casas(&v["pote_inicio_rua_bb"], 1), "{linha}");
         for campo in ["aposta_rua_bb", "stack_inicio_rua_bb"] {
@@ -453,5 +478,59 @@ fn gerar_recusa_max_iteracoes_invalido() {
         let o = Command::new(env!("CARGO_BIN_EXE_gerar")).arg(&s).args(["--max-iteracoes", v]).output().unwrap();
         assert!(!o.status.success());
         assert!(texto(&o.stderr).contains("--max-iteracoes precisa de um inteiro positivo"), "{}", texto(&o.stderr));
+    }
+}
+
+#[test]
+fn gerar_recusa_max_por_ponto_invalido() {
+    let dir = pasta("por-ponto-invalido");
+    let s = river_com_historico(&dir, json!({}));
+    for v in ["0", "x", "-1"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_gerar")).arg(&s).args(["--max-por-ponto", v]).output().unwrap();
+        assert!(!o.status.success());
+        assert!(texto(&o.stderr).contains("--max-por-ponto precisa de um inteiro positivo"), "{}", texto(&o.stderr));
+    }
+}
+
+/// As linhas do JSONL como (caminho, tipo, mão, ordem) e o texto sem a ordem.
+fn linhas_com_ordem(jsonl: &str) -> Vec<(String, String, String, u64, String)> {
+    jsonl
+        .lines()
+        .map(|l| {
+            let mut v: Value = serde_json::from_str(l).unwrap();
+            let ordem = v["ordem"].as_u64().unwrap();
+            v.as_object_mut().unwrap().remove("ordem");
+            (v["caminho"].to_string(), v["tipo_mao"].to_string(), v["mao"].to_string(), ordem, v.to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn gerar_com_mais_maos_por_ponto_comeca_pelas_do_padrao() {
+    let dir = pasta("por-ponto");
+    let s = Path::new("situacoes/exemplo-turn.json");
+    let padrao = ler_saida(&gerar(&[s], &dir.join("padrao")), &dir.join("padrao/exemplo-turn.jsonl"));
+    let o = Command::new(env!("CARGO_BIN_EXE_gerar"))
+        .arg(s)
+        .arg("--saida")
+        .arg(dir.join("mais"))
+        .args(["--max-por-ponto", "50"])
+        .output()
+        .unwrap();
+    let mais = ler_saida(&o, &dir.join("mais/exemplo-turn.jsonl"));
+    let (padrao, mais) = (linhas_com_ordem(&padrao), linhas_com_ordem(&mais));
+    // o exemplo tem pontos com mais de 3 mãos que passam no filtro: o limite maior grava mais
+    assert!(mais.len() > padrao.len(), "{} contra {}", mais.len(), padrao.len());
+    // as de ordem até 3 são as mesmas linhas do padrão, na mesma ordem do arquivo
+    let ate_tres: Vec<_> = mais.iter().filter(|l| l.3 <= 3).cloned().collect();
+    assert_eq!(ate_tres, padrao);
+    // a ordem vai de 1 em diante, sem buraco, em cada ponto e tipo de mão
+    let mut grupos: std::collections::BTreeMap<(String, String), Vec<u64>> = Default::default();
+    for (caminho, tipo, _, ordem, _) in &mais {
+        grupos.entry((caminho.clone(), tipo.clone())).or_default().push(*ordem);
+    }
+    for (grupo, mut ordens) in grupos {
+        ordens.sort_unstable();
+        assert_eq!(ordens, (1..=ordens.len() as u64).collect::<Vec<_>>(), "{grupo:?}");
     }
 }

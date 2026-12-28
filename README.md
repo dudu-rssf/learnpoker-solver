@@ -44,7 +44,7 @@ Permissões: nos dois workflows, o token tem `contents: read` em todos os jobs e
 
 ## Puzzles de pós-flop
 
-Depois de uma execução do pré-flop: Actions → posflop → Run workflow, com `run_preflop` = o run-id dela (o número no fim da URL `.../actions/runs/<run-id>`), o formato, a seleção (`todas`, ou famílias de `solver/nuvem/familias.json` e ids de situação separados por vírgula; as situações de origem entram sozinhas) e o número de partes (até 20).
+Depois de uma execução do pré-flop: Actions → posflop → Run workflow, com `run_preflop` = o run-id dela (o número no fim da URL `.../actions/runs/<run-id>`), o formato, a seleção (`todas`, ou famílias de `solver/nuvem/familias.json` e ids de situação separados por vírgula; as situações de origem entram sozinhas) o número de partes (até 20) e `max_por_ponto`, quantas mãos por ponto de decisão o `gerar` grava (3 por padrão; até 99).
 
 O workflow confere pela API que a execução do pré-flop é do `preflop.yml`, disparada à mão no branch padrão, concluída com sucesso e de um commit do branch padrão; baixa dela as folhas (os ranges de cada linha do pré-flop que chega ao flop) e a solução final; dá a cada flop os ranges da linha do pré-flop do histórico dele; e divide as situações em partes de cadeias inteiras (um flop e os turns e rivers que saem dele, cada turn e river com os ranges do solve da rua anterior). Todas usam rake de 5% com teto de 3 bb. O último job junta tudo no artifact `posflop-<formato>`: `saida/<id>.jsonl` (os candidatos), `saida/<id>.ranges.json`, `situacoes/<id>.json` (a situação como foi resolvida), `manifesto.json` e `SHA256SUMS`.
 

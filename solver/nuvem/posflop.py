@@ -7,7 +7,7 @@ Uso (em solver/; o preparar regrava e apaga situações: no workflow, ou numa c�
         --formato 6max --selecao todas --linha <bin preflop-linha>
     bin/medir --estimar situacoes/*.json > memoria.txt
     python -I -X utf8 nuvem/posflop.py planejar --partes 20 --fator 2.5 --memoria memoria.txt
-    python -I -X utf8 nuvem/posflop.py parte --parte 3 --gerar <bin gerar> --saida saida
+    python -I -X utf8 nuvem/posflop.py parte --parte 3 --gerar <bin gerar> --saida saida [--max-por-ponto 20]
     python -I -X utf8 nuvem/posflop.py juntar --partes <pasta com parte-*/> --destino <pasta nova>
 
 A trava dos ranges provisórios (a mesma do conversor do app, que recusa publicar `ranges_provisorios`):
@@ -21,6 +21,10 @@ A trava dos ranges provisórios (a mesma do conversor do app, que recusa publica
   e a cadeia de cada situação definitiva até um flop definitivo; qualquer diferença recusa o artifact.
 
 Rake: toda situação tem de usar o padrão do `gerar` (5% com teto de 3 bb); a preparação recusa outra.
+
+Mãos por ponto: sem `--max-por-ponto`, o padrão do `gerar` (3). Com ele, o `gerar` grava até n mãos por ponto,
+cada uma com a `ordem` em que foi escolhida; o conversor do app corta as trilhas dos níveis nas de ordem até 3
+(as mesmas do padrão) e deixa as do treino contínuo (`treino-*`) com todas.
 """
 
 import argparse
@@ -329,6 +333,8 @@ def cmd_parte(a):
                     r = {"status": "falhou", "motivo": f"ranges da origem: {p.stderr.strip()[-2000:]}"}
             if r["status"] == "ok":
                 extra = mod.caminhos_de(sid)
+                if a.max_por_ponto is not None:
+                    extra += ["--max-por-ponto", str(a.max_por_ponto)]
                 p = subprocess.run([a.gerar, str(SITUACOES / f"{sid}.json"), "--saida", str(saida), *extra],
                                    capture_output=True, text=True, encoding="utf-8")
                 print(p.stdout, end="", flush=True)
@@ -476,6 +482,7 @@ def main(argv=None):
     p.add_argument("--parte", type=int, required=True)
     p.add_argument("--gerar", required=True)
     p.add_argument("--saida", required=True)
+    p.add_argument("--max-por-ponto", type=int, choices=range(1, 100), metavar="1..99")
     p = sub.add_parser("juntar")
     p.add_argument("--partes", required=True)
     p.add_argument("--destino", required=True)

@@ -239,6 +239,35 @@ def rodar_partes(m, copia, monkeypatch, falhar=()):
     return partes, codigos
 
 
+def test_parte_passa_max_por_ponto_ao_gerar(copia, tmp_path, monkeypatch):
+    m = carregar(copia)
+    preparar(m, tmp_path, monkeypatch, selecao="cbet-oop")
+    m.main(["planejar", "--partes", "1", "--fator", "1", "--memoria", str(memoria(copia, 0.1))])
+    falso = gerar_falso(m)
+    chamadas = []
+
+    def run(args, **kw):
+        chamadas.append([str(x) for x in args])
+        return falso(args, **kw)
+    monkeypatch.setattr(m.subprocess, "run", run)
+    for extra in ([], ["--max-por-ponto", "20"]):
+        chamadas.clear()
+        with pytest.raises(SystemExit) as e:
+            m.main(["parte", "--parte", "1", "--gerar", "bin/gerar", "--saida", str(tmp_path / "saida"), *extra])
+        assert e.value.code == 0
+        do_gerar = [c for c in chamadas if c[0].endswith("gerar")]
+        assert do_gerar
+        for c in do_gerar:
+            # sem a opção, o comando do gerar fica como antes (padrão de 3 por ponto)
+            assert ("--max-por-ponto" in c) == bool(extra), c
+            if extra:
+                assert c[-2:] == extra, c
+    for ruim in ("0", "100", "x"):
+        with pytest.raises(SystemExit) as e:
+            m.main(["parte", "--parte", "1", "--gerar", "bin/gerar", "--saida", str(tmp_path / "saida"), "--max-por-ponto", ruim])
+        assert e.value.code == 2
+
+
 def test_parte_e_juntar(copia, tmp_path, monkeypatch):
     m = carregar(copia)
     preparar(m, tmp_path, monkeypatch, selecao="barrel-turn,river-blefe,cbet-oop")

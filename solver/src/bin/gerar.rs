@@ -11,6 +11,10 @@
 //! Toda saída leva a `impressao` das entradas da situação (`impressao.rs`) e a marca `ranges_provisorios`
 //! com que ela foi resolvida: o conversor e o `ranges_da_origem.py` recusam a saída de outra versão.
 //! No river, cada candidato leva também a equity de showdown e o tipo da mão (`filtro::tipo_da_mao`).
+//! `--max-por-ponto <n>` grava até n mãos por ponto (por tipo de mão no river), no lugar de
+//! `filtro::MAX_POR_PONTO` (3): é o que o treino contínuo usa. Cada candidato leva a `ordem` em que foi
+//! escolhido no ponto; as de ordem até 3 são as mesmas do padrão, e o conversor do app corta as trilhas
+//! dos níveis nelas.
 
 use postflop_solver::PostFlopGame;
 use serde::Serialize;
@@ -18,7 +22,7 @@ use serde_json::Value;
 use solver_learnpoker::acoes::ir_para;
 use solver_learnpoker::acoes::listar_nos;
 use solver_learnpoker::extrair::{extrair, MaoNoPonto, Ponto};
-use solver_learnpoker::filtro::{conferir_ponto, pontos_padrao, selecionar, tipo_da_mao};
+use solver_learnpoker::filtro::{conferir_ponto, pontos_padrao, selecionar_ate, tipo_da_mao, MAX_POR_PONTO};
 use solver_learnpoker::jogo::{conferir_precisao, montar, resolver_ate, MAX_ITERACOES};
 use solver_learnpoker::ranges::ranges_no_ponto;
 use solver_learnpoker::situacao::{ler_situacao, Situacao};
@@ -26,7 +30,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const VERSAO_SOLVER: &str = "postflop-solver 9d1509f";
-const USO: &str = "uso: gerar <situacao.json>... [--saida <pasta>] [--max-iteracoes <n>] [--ranges-em <caminho JSON>]... \
+const USO: &str = "uso: gerar <situacao.json>... [--saida <pasta>] [--max-iteracoes <n>] [--max-por-ponto <n>] \
+     [--ranges-em <caminho JSON>]... \
      | gerar --listar <situacao.json>... \
      | gerar --ranges-no-ponto <situacao.json> <caminho JSON> [--max-iteracoes <n>]";
 
@@ -48,6 +53,8 @@ struct Linha<'a> {
     /// Só no river; `null` antes.
     equity: Option<f64>,
     tipo_mao: Option<&'static str>,
+    /// Em que ordem a mão foi escolhida no ponto (no grupo do tipo dela, no river), de 1 em diante.
+    ordem: usize,
     ranges_provisorios: bool,
     impressao: &'a str,
 }
@@ -65,7 +72,7 @@ fn arredondar(x: f64, casas: i32) -> f64 {
     (x * escala).round() / escala + 0.0
 }
 
-fn linha<'a>(s: &'a Situacao, p: &'a Ponto, m: &'a MaoNoPonto, exploitability_pct_pote: f64) -> Linha<'a> {
+fn linha<'a>(s: &'a Situacao, p: &'a Ponto, m: &'a MaoNoPonto, ordem: usize, exploitability_pct_pote: f64) -> Linha<'a> {
     let bb = |x: f64| arredondar(x, 1);
     // o board como a situação o escreve, mais as cartas do caminho: é o que o conversor compara
     // (nenhum rótulo de ação tem 2 caracteres)
@@ -89,12 +96,21 @@ fn linha<'a>(s: &'a Situacao, p: &'a Ponto, m: &'a MaoNoPonto, exploitability_pc
         alcance_linha: arredondar(p.alcance_vilao, 3),
         equity: m.equity.map(|e| arredondar(e, 3)),
         tipo_mao: tipo_da_mao(p, m).map(|t| t.nome()),
+        ordem,
         ranges_provisorios: s.ranges_provisorios,
         impressao: &s.impressao,
     }
 }
 
-fn gerar(s: &Situacao, saida: &Path, max_iteracoes: u32, ranges_em: &[Vec<String>]) -> Result<(), String> {
+/// O que muda a rodada do `gerar` além da situação.
+struct Opcoes {
+    max_iteracoes: u32,
+    max_por_ponto: usize,
+    ranges_em: Vec<Vec<String>>,
+}
+
+fn gerar(s: &Situacao, saida: &Path, o: &Opcoes) -> Result<(), String> {
+    let ranges_em = &o.ranges_em;
     let inicio = Instant::now();
     // uma rodada que falha não deixa para o conversor a saída da rodada anterior
     let destino = saida.join(format!("{}.jsonl", s.id));
@@ -120,17 +136,17 @@ fn gerar(s: &Situacao, saida: &Path, max_iteracoes: u32, ranges_em: &[Vec<String
         conferir_ponto(&mut jogo, caminho)?;
     }
 
-    let exploitability = resolver_ate(&mut jogo, s, max_iteracoes);
+    let exploitability = resolver_ate(&mut jogo, s, o.max_iteracoes);
     let pct_pote = conferir_precisao(exploitability, jogo.tree_config().starting_pot)?;
 
     let mut texto = String::new();
     let mut candidatos = 0;
     for caminho in &pontos {
         let ponto = extrair(&mut jogo, caminho)?;
-        let mut maos = selecionar(&ponto);
-        maos.sort_by(|a, b| a.mao.cmp(&b.mao));
-        for m in &maos {
-            let l = linha(s, &ponto, m, arredondar(pct_pote, 3));
+        let mut maos = selecionar_ate(&ponto, o.max_por_ponto);
+        maos.sort_by(|a, b| a.0.mao.cmp(&b.0.mao));
+        for (m, ordem) in &maos {
+            let l = linha(s, &ponto, m, *ordem, arredondar(pct_pote, 3));
             texto += &serde_json::to_string(&l).map_err(|e| e.to_string())?;
             texto.push('\n');
             candidatos += 1;
@@ -229,6 +245,7 @@ fn executar() -> Result<(), String> {
     let mut ranges = false;
     let mut ranges_em: Vec<Vec<String>> = Vec::new();
     let mut max_iteracoes = MAX_ITERACOES;
+    let mut max_por_ponto = MAX_POR_PONTO;
     let mut arquivos = Vec::new();
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
@@ -251,6 +268,13 @@ fn executar() -> Result<(), String> {
                     .filter(|&n: &u32| n > 0)
                     .ok_or_else(|| format!("--max-iteracoes precisa de um inteiro positivo\n{USO}"))?
             }
+            Some("--max-por-ponto") => {
+                max_por_ponto = args
+                    .next()
+                    .and_then(|v| v.to_str()?.parse().ok())
+                    .filter(|&n: &usize| n > 0)
+                    .ok_or_else(|| format!("--max-por-ponto precisa de um inteiro positivo\n{USO}"))?
+            }
             Some(a) if a.starts_with("--") => return Err(format!("opção desconhecida \"{a}\"\n{USO}")),
             _ => arquivos.push(PathBuf::from(arg)),
         }
@@ -267,6 +291,7 @@ fn executar() -> Result<(), String> {
         let s = ler(situacao)?;
         return imprimir_ranges(&s, &caminho, max_iteracoes).map_err(|e| format!("situação {}: {e}", s.id));
     }
+    let opcoes = Opcoes { max_iteracoes, max_por_ponto, ranges_em };
     // todas são lidas antes de resolver a primeira
     let situacoes = arquivos.iter().map(|a| ler(a)).collect::<Result<Vec<_>, _>>()?;
     for s in &situacoes {
@@ -276,7 +301,7 @@ fn executar() -> Result<(), String> {
                 println!("{}", serde_json::to_string(&caminho).map_err(|e| e.to_string())?);
             }
         } else {
-            gerar(s, &saida, max_iteracoes, &ranges_em).map_err(|e| format!("situação {}: {e}", s.id))?;
+            gerar(s, &saida, &opcoes).map_err(|e| format!("situação {}: {e}", s.id))?;
         }
     }
     Ok(())

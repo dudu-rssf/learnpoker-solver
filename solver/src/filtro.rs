@@ -15,6 +15,7 @@ pub const LIMIAR_GAP_POTE: f64 = 0.015;
 pub const FREQ_MIN_MELHOR: f64 = 0.6;
 /// Fração mínima do peso inicial da mão que chega ao ponto.
 pub const ALCANCE_MIN: f64 = 0.5;
+/// Mãos por ponto (por tipo de mão no river) no padrão do `gerar`: o das trilhas dos níveis.
 pub const MAX_POR_PONTO: usize = 3;
 /// Fração mínima do range do adversário que chega ao ponto. Numa linha que o equilíbrio quase não
 /// faz, o range dele e os EVs são ruído, que mais precisão não resolve.
@@ -138,6 +139,13 @@ fn classe(mao: &str) -> String {
 /// (`tipo_da_mao`), com até `MAX_POR_PONTO` de cada, para cada trilha de river ter as mãos do seu tipo.
 /// Nenhuma, se o adversário quase não leva o jogo até o ponto.
 pub fn selecionar(p: &Ponto) -> Vec<MaoNoPonto> {
+    selecionar_ate(p, MAX_POR_PONTO).into_iter().map(|(m, _)| m).collect()
+}
+
+/// Como `selecionar`, com até `max` mãos por grupo, cada uma com a ordem (de 1 em diante) em que foi
+/// escolhida no grupo dela. A escolha com um `max` maior começa pelas mesmas mãos: as de ordem até 3 são
+/// as de `selecionar`, e o conversor do app corta por ela (trilha dos níveis com 3, treino com mais).
+pub fn selecionar_ate(p: &Ponto, max: usize) -> Vec<(MaoNoPonto, usize)> {
     if p.alcance_vilao.is_nan() || p.alcance_vilao < FREQ_MIN_LINHA {
         return Vec::new();
     }
@@ -150,11 +158,11 @@ pub fn selecionar(p: &Ponto) -> Vec<MaoNoPonto> {
             grupos.entry(tipo_da_mao(p, m)).or_default().push((m, melhor.rotulo.as_str(), gap));
         }
     }
-    grupos.into_values().flat_map(escolher).collect()
+    grupos.into_values().flat_map(|g| escolher(g, max)).collect()
 }
 
 /// A escolha dentro de um grupo de mãos válidas.
-fn escolher(mut validas: Vec<(&MaoNoPonto, &str, f64)>) -> Vec<MaoNoPonto> {
+fn escolher(mut validas: Vec<(&MaoNoPonto, &str, f64)>, max: usize) -> Vec<(MaoNoPonto, usize)> {
     validas.sort_by(|a, b| match b.2.total_cmp(&a.2) {
         Ordering::Equal => a.0.mao.cmp(&b.0.mao),
         ordem => ordem,
@@ -178,5 +186,5 @@ fn escolher(mut validas: Vec<(&MaoNoPonto, &str, f64)>) -> Vec<MaoNoPonto> {
         nova
     });
     escolhidas.extend(repetidas);
-    escolhidas.into_iter().take(MAX_POR_PONTO).map(|(m, _, _)| m.clone()).collect()
+    escolhidas.into_iter().take(max).enumerate().map(|(i, (m, _, _))| (m.clone(), i + 1)).collect()
 }
