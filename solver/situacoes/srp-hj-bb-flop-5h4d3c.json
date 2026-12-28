@@ -1,0 +1,80 @@
+{
+  "id": "srp-hj-bb-flop-5h4d3c",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet em posição",
+    "board molhado"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "HJ",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "HJ raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 5.5,
+  "stack_bb": 97.5,
+  "board": "5h4d3c",
+  "ranges": {
+    "oop": "QQ-22,AQs-A2s,AQo-A9o,KJs-K5s,KQo-KTo,QJs-Q7s,QJo-QTo,JTs-J7s,JTo,T9s-T7s,98s-96s,87s-85s,76s-75s,65s-64s,54s",
+    "ip": "22+,A2s+,A9o+,K7s+,KTo+,Q8s+,QTo+,J8s+,JTo,T8s+,97s+,86s+,75s+,64s+,54s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 1.8"
+    ],
+    [
+      "check",
+      "bet 4.1"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

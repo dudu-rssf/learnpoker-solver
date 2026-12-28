@@ -1,0 +1,80 @@
+{
+  "id": "srp-co-bb-flop-8h3d2s",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet em posição",
+    "board baixo"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "CO",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "CO raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 5.5,
+  "stack_bb": 97.5,
+  "board": "8h3d2s",
+  "ranges": {
+    "oop": "JJ-22,AJs-A2s,AJo-A7o,KJs-K3s,KJo-K9o,QJs-Q5s,QJo-Q9o,JTs-J6s,JTo-J9o,T9s-T6s,T9o,98s-95s,98o,87s-85s,76s-74s,65s-63s,54s-53s,43s",
+    "ip": "22+,A2s+,A7o+,K5s+,K9o+,Q7s+,Q9o+,J7s+,J9o+,T7s+,T9o,96s+,86s+,75s+,64s+,54s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 1.8"
+    ],
+    [
+      "check",
+      "bet 4.1"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

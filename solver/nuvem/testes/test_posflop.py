@@ -71,9 +71,10 @@ def test_familias_batem_com_as_trilhas():
         pytest.skip("sem trilhas/ (o repositório público não as tem)")
     esperado = {}
     for f in sorted(trilhas.glob("*.json")):
-        t = json.loads(f.read_text(encoding="utf-8"))
-        if f.name.startswith("exemplo"):
+        # os mapas de ids do conversor (<trilha>.ids.json) moram na mesma pasta e não são trilhas
+        if f.name.startswith("exemplo") or f.name.endswith(".ids.json"):
             continue
+        t = json.loads(f.read_text(encoding="utf-8"))
         esperado[t["id"]] = [i if isinstance(i, str) else i["situacao"] for i in t["situacoes"]]
     assert json.loads((SOLVER / "nuvem" / "familias.json").read_text(encoding="utf-8"))["familias"] == esperado
 

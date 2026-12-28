@@ -1,0 +1,80 @@
+{
+  "id": "srp-flop-jhjc2d",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet em posição",
+    "board pareado"
+  ],
+  "formato": "6max",
+  "oop": "BB",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "BTN raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 5.5,
+  "stack_bb": 97.5,
+  "board": "JhJc2d",
+  "ranges": {
+    "oop": "99-22,AQs-A2s,AJo-A2o,KJs-K2s,KJo-K8o,QJs-Q4s,QJo-Q9o,JTs-J6s,JTo-J9o,T9s-T6s,T9o,98s-95s,98o,87s-85s,87o,76s-74s,76o,65s-63s,65o,54s-52s,43s",
+    "ip": "22+,A2s+,A2o+,K2s+,K8o+,Q5s+,Q9o+,J7s+,J9o+,T7s+,T9o,96s+,98o,85s+,87o,75s+,64s+,54s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%",
+        "aumentos": ""
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 1.8"
+    ],
+    [
+      "check",
+      "bet 4.1"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

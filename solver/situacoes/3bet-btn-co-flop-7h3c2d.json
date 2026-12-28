@@ -1,0 +1,85 @@
+{
+  "id": "3bet-btn-co-flop-7h3c2d",
+  "trilha": "biblioteca-posflop",
+  "nivel": 6,
+  "conceitos": [
+    "c-bet em posição",
+    "pote 3-betado",
+    "board baixo"
+  ],
+  "formato": "6max",
+  "oop": "CO",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "CO raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BTN raise",
+          "bb": 8.5
+        },
+        {
+          "texto": "CO call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 18.5,
+  "stack_bb": 91.5,
+  "board": "7h3c2d",
+  "ranges": {
+    "oop": "QQ-88,AQs-ATs,AQo,KQs-KTs,QJs,JTs,T9s,98s,A5s",
+    "ip": "KK+,AKs,AKo,A5s-A4s,K9s,QTs,J9s,T8s,76s,65s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "33%, 75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "33%, 75%",
+        "aumentos": "3x"
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": "3x"
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": "3x"
+      }
+    }
+  },
+  "pontos": [
+    [
+      "check"
+    ],
+    [
+      "check",
+      "bet 13.9"
+    ],
+    [
+      "check",
+      "bet 6.1"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

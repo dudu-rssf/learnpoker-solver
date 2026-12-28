@@ -1,0 +1,76 @@
+{
+  "id": "srp-co-btn-flop-as6c2d",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet fora de posição",
+    "board com ás"
+  ],
+  "formato": "6max",
+  "oop": "CO",
+  "ip": "BTN",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "CO raise",
+          "bb": 2.5
+        },
+        {
+          "texto": "BTN call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 6.5,
+  "stack_bb": 97.5,
+  "board": "As6c2d",
+  "ranges": {
+    "oop": "22+,A2s+,A7o+,K5s+,K9o+,Q7s+,Q9o+,J7s+,J9o+,T7s+,T9o,96s+,86s+,75s+,64s+,54s",
+    "ip": "QQ-22,AQs-A9s,AQo-AJo,KQs-K9s,KQo,QJs-Q9s,JTs-J9s,T9s-T8s,98s,87s,76s,65s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "33%, 75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "33%",
+        "aumentos": "3x"
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [],
+    [
+      "bet 2.1"
+    ],
+    [
+      "bet 4.9"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}

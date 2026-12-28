@@ -1,0 +1,76 @@
+{
+  "id": "srp-sb-bb-flop-ts8s5c",
+  "trilha": "biblioteca-posflop",
+  "nivel": 4,
+  "conceitos": [
+    "c-bet fora de posição",
+    "board com flush draw"
+  ],
+  "formato": "6max",
+  "oop": "SB",
+  "ip": "BB",
+  "historico": [
+    {
+      "rua": "preflop",
+      "acoes": [
+        {
+          "texto": "SB raise",
+          "bb": 3
+        },
+        {
+          "texto": "BB call"
+        }
+      ]
+    }
+  ],
+  "pote_bb": 6.0,
+  "stack_bb": 97.0,
+  "board": "Ts8s5c",
+  "ranges": {
+    "oop": "22+,A2s+,A2o+,K2s+,K7o+,Q4s+,Q9o+,J6s+,J9o+,T6s+,T9o,96s+,98o,85s+,87o,74s+,64s+,53s+,43s",
+    "ip": "JJ-22,AJs-A2s,AJo-A2o,KJs-K2s,KJo-K5o,QJs-Q2s,QJo-Q8o,JTs-J4s,JTo-J8o,T9s-T5s,T9o-T8o,98s-95s,98o,87s-84s,87o,76s-74s,76o,65s-63s,65o,54s-53s,43s"
+  },
+  "ranges_provisorios": true,
+  "arvore": {
+    "flop": {
+      "oop": {
+        "apostas": "33%, 75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "33%",
+        "aumentos": "3x"
+      }
+    },
+    "turn": {
+      "oop": {
+        "apostas": "66%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "66%",
+        "aumentos": ""
+      }
+    },
+    "river": {
+      "oop": {
+        "apostas": "75%",
+        "aumentos": ""
+      },
+      "ip": {
+        "apostas": "75%",
+        "aumentos": ""
+      }
+    }
+  },
+  "pontos": [
+    [],
+    [
+      "bet 2.0"
+    ],
+    [
+      "bet 4.5"
+    ]
+  ],
+  "explicacao": "Com {mao}, a melhor jogada é {melhor}, que vale {ev_melhor} e o solver escolhe em {freq_melhor} das vezes. A segunda melhor, {segunda}, perde {perda_segunda}."
+}
