@@ -62,6 +62,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  PYTHONDONTWRITEBYTECODE: "1" # cache .pyc em situacoes/ fazia o juntar recusar o pacote da parte
   CARGO_TERM_COLOR: always
   RUN_PREFLOP: ${{ inputs.run_preflop }}
   FORMATO: ${{ inputs.formato }}
@@ -285,7 +286,7 @@ jobs:
       # refaz a parte inteira e depois o juntar
       - name: Empacotar a saída da parte
         if: always()
-        run: mkdir -p saida && tar -czf parte.tgz saida situacoes
+        run: mkdir -p saida && tar --exclude=__pycache__ -czf parte.tgz saida situacoes
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
