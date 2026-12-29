@@ -1,0 +1,63 @@
+name: cadeia
+
+# Encadeia as rodadas do pré-flop (README, "Quantas rodadas"): quando uma execução do preflop
+# disparada à mão termina, lê no job `final` o critério de parada e dispara o que vem depois.
+# - "rode a rodada N com run_anterior = <id>": a rodada N do mesmo formato;
+# - "fim do 6max": a rodada 1 do 9-max com run_base = a execução que terminou;
+# - "fim do 9max": nada (falta só publicar a release, que é à mão).
+# Falha de job ganha uma nova tentativa dos jobs que falharam; a segunda falha para a cadeia.
+# Amostras e execuções sem job `final` não disparam nada.
+on:
+  workflow_run:
+    workflows: [preflop]
+    types: [completed]
+
+permissions:
+  actions: write # disparar o preflop e refazer os jobs que falharam
+  contents: read
+
+jobs:
+  seguir:
+    if: github.event.workflow_run.event == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
+      TENTATIVA: ${{ github.event.workflow_run.run_attempt }}
+      PARTES: "19"
+      FATOR: "1.3"
+    steps:
+      - name: Seguir a cadeia
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$TENTATIVA" =~ ^[0-9]+$ ]] || { echo "::error::evento sem id ou tentativa"; exit 1; }
+          if [[ "$CONCLUSAO" != "success" ]]; then
+            if [[ "$CONCLUSAO" == "failure" && "$TENTATIVA" == "1" ]]; then
+              gh run rerun "$RUN_ID" --failed
+              echo "execução $RUN_ID falhou: nova tentativa dos jobs que falharam" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::cadeia parada: execução $RUN_ID terminou $CONCLUSAO na tentativa $TENTATIVA"
+            fi
+            exit 0
+          fi
+          job=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name == "final") | .id] | last // empty')
+          if [[ -z "$job" ]]; then echo "execução $RUN_ID sem job final (amostra?): nada a fazer"; exit 0; fi
+          gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$job/logs" > final.log
+          formato=$(grep -aoE 'FORMATO: (6max|9max)' final.log | head -1 | cut -d' ' -f2 || true)
+          msg=$(grep -aoE 'a rodada [0-9]+ (convergiu|não convergiu)[^"]*' final.log | tail -1 || true)
+          [[ "$formato" =~ ^(6max|9max)$ && -n "$msg" ]] || { echo "::warning::cadeia parada: execução $RUN_ID sem formato ou critério no log do final"; exit 0; }
+          echo "$formato, execução $RUN_ID: $msg" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$msg" =~ rode\ a\ rodada\ ([0-9]+) ]]; then
+            prox="${BASH_REMATCH[1]}"
+            [[ "$prox" =~ ^[23]$ ]] || { echo "::warning::rodada $prox fora de 2 e 3: cadeia parada"; exit 0; }
+            gh workflow run preflop.yml --ref main -f formato="$formato" -f rodada="$prox" -f run_anterior="$RUN_ID" -f partes="$PARTES" -f fator="$FATOR"
+            echo "disparada: $formato rodada $prox (run_anterior $RUN_ID)" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [[ "$msg" == *"fim do 6max"* ]]; then
+            gh workflow run preflop.yml --ref main -f formato=9max -f rodada=1 -f run_base="$RUN_ID" -f partes="$PARTES" -f fator="$FATOR"
+            echo "disparada: 9max rodada 1 (run_base $RUN_ID)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "fim da cadeia: publique a release das execuções finais" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
