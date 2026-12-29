@@ -1,7 +1,7 @@
 //! Exporta a solução final do pré-flop em tabelas de ranges.
 //!
 //! Uso: `preflop-exportar --config preflop/config/6max.json --destino <pasta> [--solucao preflop/saida/6max-final.json]
-//! [--flops 15] [--saida preflop/saida]`. Grava `<destino>/<formato>.json` (os nós curados e
+//! [--saida preflop/saida]`. Grava `<destino>/<formato>.json` (os nós curados e
 //! os de open e call com a linha em 3% ou mais; os squeezes curados abaixo disso saem) e
 //! `preflop/saida/<formato>-folhas.json` (os ranges de cada folha de flop) e
 //! `preflop/saida/<formato>-ev-posicao.json` (EV de cada posição na raiz). Num cenário
@@ -66,9 +66,14 @@ fn main() {
     }
     let hu = ler_equity_hu(&caminho_equity_hu()).unwrap_or_else(|e| sair(&e));
     let tres = ler_equity3(&caminho_equity3()).ok();
-    let n_flops = valor(&args, "--flops").unwrap_or_else(|| "15".into());
+    // o conjunto vem da solução (o laço grava); uma solução de antes dele era sempre de 15 flops por
+    // textura. O texto não pode ter "rodada <n>" antes da rodada de verdade: o app lê a primeira.
+    if args.iter().any(|a| a == "--flops") {
+        eprintln!("aviso: --flops não tem mais efeito (o conjunto de flops vem da solução)");
+    }
+    let flops = sol.conjunto_flops.clone().unwrap_or_else(|| "15 flops (subconjunto por textura)".into());
     let texto = format!(
-        "R medido com o postflop-solver em {n_flops} flops por família (árvore padrão; potes de limp com raise 4x), rodada {}{}",
+        "R medido com o postflop-solver em {flops} por família (árvore padrão; potes de limp com raise 4x), rodada {}{}",
         sol.rodada_da_tabela(),
         if sol.amortecida { ", R amortecido (média das duas últimas)" } else { "" }
     );

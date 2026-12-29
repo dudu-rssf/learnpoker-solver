@@ -285,6 +285,25 @@ fn retoma() {
     assert!(std::fs::read(&c.final_).unwrap() == final_a, "a r2 resolvida de novo não deu os mesmos bytes");
 }
 
+/// O conjunto de flops entra no hash da config: a mesma config com outro conjunto não reaproveita a
+/// solução gravada (nem a r0) e a solução diz o conjunto.
+#[test]
+fn conjunto_de_flops_no_hash_da_config() {
+    let dir = pasta("pontofixo-conjunto");
+    let mut p = parametros(&dir);
+    p.ate_rodada = 0;
+    p.nome_flops = "teste-a".into();
+    let a = rodar(&p, hu(), None, &mut |_| {}).unwrap();
+    let sa = ler_solucao(&a.final_).unwrap();
+    assert!(sa.conjunto_flops.as_deref().unwrap().starts_with("2 flops (teste-a, impressão "), "{:?}", sa.conjunto_flops);
+    p.flops = vec![(flop("Kh7d2c"), 2.0), (flop("9h8h6c"), 1.0)];
+    p.nome_flops = "teste-b".into();
+    let b = rodar(&p, hu(), None, &mut |_| {}).unwrap();
+    let sb = ler_solucao(&b.final_).unwrap();
+    assert_ne!(sa.hash_config, sb.hash_config, "só os pesos mudaram, e o hash tem de mudar");
+    assert_eq!(b.solves_preflop, 1, "a r0 do outro conjunto é resolvida de novo");
+}
+
 #[test]
 fn curados() {
     for nome in ["6max", "9max"] {

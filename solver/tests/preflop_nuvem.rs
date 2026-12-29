@@ -3,7 +3,7 @@
 use solver_learnpoker::preflop::arvore::ler_config;
 use solver_learnpoker::preflop::classes::classe;
 use solver_learnpoker::preflop::equity::carta;
-use solver_learnpoker::preflop::flops::subconjunto;
+use solver_learnpoker::preflop::flops::{flops_producao, subconjunto};
 use solver_learnpoker::preflop::nuvem::{
     custo_notebook, dividir, juntar_partes, rainbow, rodar_parte, tarefas_da_rodada, tarefas_sem_spots, Limites, Tarefa,
 };
@@ -75,6 +75,25 @@ fn divisao_6max_em_20() {
     let mut t2 = t;
     t2.reverse();
     assert_eq!(dividir(t2, 20, &Limites::default()).unwrap(), partes);
+}
+
+/// A rodada do 6-max com o conjunto da produção cabe em 19 ou 20 partes de até 5 h com o fator do
+/// workflow (1,3: as rodadas de 26 a 28/12/2026 levaram perto do tempo do notebook, razão perto de 1).
+/// 19 é o que roda de uma vez no plano Free (20 jobs na conta; nas rodadas de dezembro a 20ª parte
+/// esperou outra terminar).
+#[test]
+fn divisao_6max_producao_em_20() {
+    let f = flops_producao();
+    for n in [19, 20] {
+        let t = tarefas_sem_spots(&familias_6max(), &f, 1.3);
+        assert_eq!(t.len(), 18 * f.len());
+        let partes = dividir(t, n, &Limites { fator_runner: 1.3, ..Limites::default() }).unwrap();
+        assert_eq!(partes.len(), n);
+        for p in &partes {
+            println!("{n} partes, parte {}: {} solves, {:.2} h", p.indice, p.tarefas.len(), p.minutos / 60.0);
+            assert!(p.minutos <= 300.0 && p.memoria_gb <= 14.0);
+        }
+    }
 }
 
 #[test]

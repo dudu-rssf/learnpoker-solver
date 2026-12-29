@@ -108,6 +108,7 @@ fn squeeze_contra_o_perfil() {
         mudanca: None,
         convergiu: None,
         rodada_base: None,
+        conjunto_flops: None,
         nos: (0..a.nos.len()).map(|x| a.id(x)).collect(),
         estrategia: e.por_no.clone(),
     };

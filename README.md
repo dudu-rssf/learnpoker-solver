@@ -30,7 +30,7 @@ cargo test --release --locked
 No GitHub Actions (Actions → preflop → Run workflow), nesta ordem:
 
 1. `amostra` marcado (uma vez, ou quando o código do pós-flop mudar): compila, testa e roda 3 solves de referência para medir o tempo do runner contra a máquina de referência.
-2. 6-max, `rodada` 1, com `fator` = a razão medida na amostra.
+2. 6-max, `rodada` 1, com `fator` = a razão medida na amostra (o padrão, 1,3, vem das rodadas de dezembro de 2026, em que as partes levaram perto do tempo da máquina de referência).
 3. 6-max, `rodada` 2, só se a rodada 1 não convergiu (o resumo do job `final` diz), com `run_anterior` = o run-id da execução da rodada 1 (o número no fim da URL `.../actions/runs/<run-id>`); a rodada 3 do mesmo jeito, só se a 2 não convergiu.
 4. 9-max, `rodada` 1, com `run_base` = o run-id da última rodada do 6-max.
 5. 9-max, rodadas 2 e 3 pela mesma regra, com `run_anterior` = o run-id da rodada anterior do 9-max.
@@ -52,14 +52,14 @@ Ranges provisórios: uma situação só sai sem a marca `ranges_provisorios` se 
 
 ## Quantas rodadas (critério de parada)
 
-Cada rodada mede a realização de equity no pós-flop com os ranges da rodada anterior e resolve o pré-flop de novo. É a parte cara: no 6-max, 270 solves, perto de 76 h de runner por rodada com o fator 2,5; no 9-max, 75 solves, perto de 23 h. Para rodar só o necessário:
+Cada rodada mede a realização de equity no pós-flop com os ranges da rodada anterior e resolve o pré-flop de novo. É a parte cara: o conjunto de 26 flops (`solver/src/preflop/flops-26.json`) dá, no 6-max, 468 solves, perto de 65 h de runner estimadas por rodada com o fator 1,3 (perto de 47 h pelo tempo real das rodadas de dezembro de 2026); no 9-max, 130 solves, perto de 20 h estimadas (16 h reais). Para rodar só o necessário:
 
 - A rodada 1 roda sempre: a realização da semente não é medida.
 - A rodada N + 1 só roda se a N não convergiu. A rodada N converge quando, em cada nó curado, a mudança média por classe entre as soluções N e N − 1 (a maior diferença de frequência de uma ação, pesada por combos e pelo alcance) fica em até 0,02 e, entre as mãos que não são indiferentes (folga de mais de 0,05 bb entre o EV das duas melhores ações), a maior mudança fica em até 0,10 (`pontofixo::convergiu`). O job `preparar` recusa a rodada N + 1 quando a N convergiu, e o resumo do job `final` diz o que vem depois.
 - A rodada 3 é a última: sem convergir, a solução final usa o R médio das rodadas 2 e 3, e não há rodada 4.
 - Numa rodada N ≥ 2, a família cujos ranges mudaram no máximo 0,02 por classe reaproveita os solves da rodada anterior; só as que mudaram rodam de novo.
 
-Assim cada formato usa de 1 a 3 rodadas: no máximo perto de 3 × 76 h no 6-max e 3 × 23 h no 9-max, e menos quando converge antes ou quando as famílias se repetem.
+Assim cada formato usa de 1 a 3 rodadas: no máximo perto de 3 × 65 h no 6-max e 3 × 20 h no 9-max, e menos quando converge antes ou quando as famílias se repetem.
 
 ## Tabelas publicadas
 

@@ -469,6 +469,11 @@ pub struct SolucaoPreflop {
     /// tabelas dizem a rodada da mesa (`rodada_da_tabela`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rodada_base: Option<u32>,
+    /// O conjunto de flops do laço que gravou a solução ("26 flops (flops-26, impressão <hex>)"); a
+    /// impressão também entra no `hash_config`. Num cenário é o do laço do cenário, o mesmo da mesa
+    /// quando os dois rodam com o código da produção.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conjunto_flops: Option<String>,
     /// Id de cada nó e a estratégia (`acao * 169 + classe`).
     pub nos: Vec<String>,
     pub estrategia: Vec<Vec<f32>>,
@@ -561,6 +566,9 @@ pub struct ParametrosLaco {
     pub max_iter: u32,
     pub alvo_bb100: f64,
     pub flops: Vec<([u8; 3], f64)>,
+    /// Nome do conjunto de flops (`flops::NOME_PRODUCAO` na produção): vai na solução e no texto
+    /// das tabelas. Quem troca `flops` troca o nome junto.
+    pub nome_flops: String,
     /// Árvore pós-flop de todas as famílias (None: `arvore_da_familia`).
     pub arvore_pos: Option<ArvoreRealizacao>,
     pub precisao_pos: f64,
@@ -584,7 +592,7 @@ pub struct ParametrosLaco {
 }
 
 impl ParametrosLaco {
-    /// Padrões da produção: 15 flops (opção C), a árvore padrão e a de limp, precisão
+    /// Padrões da produção: o conjunto de flops `flops::NOME_PRODUCAO`, a árvore padrão e a de limp, precisão
     /// pós-flop 0,5% do pote, ε 0,01. Alvo do pré-flop 0,05 bb/100 (o mínimo aceitável é 0,5): com 0,5 a frequência total de uma ação muda até 0,04 de um
     /// solve para outro mais preciso, acima do Δ do range do critério antigo; com 0,05 fica em 0,006 e o
     /// solve do 6-max leva menos de 1 min (medido em 25/12/2026).
@@ -603,7 +611,8 @@ impl ParametrosLaco {
             max_rodadas: 3,
             max_iter: 20_000,
             alvo_bb100: 0.05,
-            flops: super::flops::subconjunto(15),
+            flops: super::flops::flops_producao(),
+            nome_flops: super::flops::NOME_PRODUCAO.to_string(),
             arvore_pos: None,
             precisao_pos: 0.005,
             max_iter_pos: 1000,
@@ -675,6 +684,7 @@ struct Contexto<'a> {
     curados: Vec<usize>,
     travas: Vec<Trava>,
     rodada_base: Option<u32>,
+    conjunto_flops: String,
 }
 
 impl Contexto<'_> {
@@ -740,6 +750,7 @@ impl Contexto<'_> {
             mudanca: None,
             convergiu: None,
             rodada_base: self.rodada_base,
+            conjunto_flops: Some(self.conjunto_flops.clone()),
             nos: (0..self.a.nos.len()).map(|i| self.a.id(i)).collect(),
             estrategia: e.por_no,
         };
@@ -930,9 +941,15 @@ pub fn rodar(p: &ParametrosLaco, hu: &EquityHu, tres: Option<&Equity3>, log: &mu
         (true, 1) => rodadas_mesa.into_iter().next().flatten(),
         (true, _) => return Err(format!("o R final da mesa mistura rodadas ({rodadas_mesa:?}) em {}", p.base[0].display())),
     };
+    // o conjunto de flops entra no hash da config: a mesma config com outro conjunto mede outro R, e o
+    // app distingue as tabelas pelo hash (`premissas.versaoSolver`, "...; config <hash>")
+    let impressao = super::flops::impressao_conjunto(&p.flops);
+    let mut chave = texto.into_bytes();
+    chave.extend_from_slice(format!("\nflops {impressao}").as_bytes());
     let ctx = Contexto {
         p,
-        hash_config: format!("{:016x}", fnv1a64(texto.as_bytes())),
+        hash_config: format!("{:016x}", fnv1a64(&chave)),
+        conjunto_flops: format!("{} flops ({}, impressão {impressao})", p.flops.len(), p.nome_flops),
         nome: nome.clone(),
         a,
         hu,

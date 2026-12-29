@@ -3,7 +3,8 @@
 use solver_learnpoker::preflop::classes::{classe, CLASSES};
 use solver_learnpoker::preflop::equity::carta;
 use solver_learnpoker::preflop::flops::{
-    combos_do_range, equity_no_flop, flops_canonicos, subconjunto, subconjunto_equilibrado, texto_flop, TOTAL_FLOPS,
+    combos_do_range, conjunto_do_json, equity_no_flop, flops_canonicos, flops_producao, impressao_conjunto, ler_conjunto, ler_flop,
+    subconjunto, subconjunto_equilibrado, texto_flop, NOME_PRODUCAO, TOTAL_FLOPS,
 };
 use solver_learnpoker::preflop::realizacao::{
     medir, range_para_solver, rho_do_spot, ArvoreRealizacao, Bruto, FatoresFamilia, SomaClasses, SpotRealizacao,
@@ -71,6 +72,82 @@ fn confere_subconjunto(n: usize) {
     assert!(s.iter().any(|(f, _)| naipes(f) == 3), "sem rainbow");
 }
 
+/// Fração dos combos vivos (card removal, como o `normalized_weights` do solver) de uma classe que
+/// acerta o board, na média ponderada de um conjunto de flops. `acerta(posto_do_board)` recebe a
+/// contagem de cartas do board por posto.
+fn fracao(flops: &[([u8; 3], f64)], combos: &[(u8, u8)], acerta: impl Fn(&[u8; 13]) -> bool) -> f64 {
+    let (mut num, mut den) = (0.0, 0.0);
+    for (f, w) in flops {
+        let mut postos = [0u8; 13];
+        for c in f {
+            postos[(c / 4) as usize] += 1;
+        }
+        let vivos = combos.iter().filter(|(a, b)| !f.contains(a) && !f.contains(b)).count() as f64;
+        den += w * vivos;
+        if acerta(&postos) {
+            num += w * vivos;
+        }
+    }
+    num / den
+}
+
+/// O conjunto da produção: o arquivo lido, 26 flops distintos (a menos de naipe), pesos que somam
+/// 22.100, cada posto 6 vezes nas 78 cartas e, contra todos os 22.100 flops, o set de cada par a no
+/// máximo 1,5 ponto e o par de kicker de K8s, K7s, A5s e A8s a no máximo 2 pontos. O defeito dos 15
+/// flops por textura: o 8 aparecia 1 vez em 45 cartas e o 4, 6; o set do 77 ia a 20% e o do 88 a
+/// 3,4% (real 11,8%), e o R dos pares médios saía invertido, 77 acima de 88.
+/// Os pesos são desiguais (ajustados para essas frações): o tamanho efetivo da amostra,
+/// (Σw)²/Σw², tem de ficar em 23 ou mais.
+#[test]
+fn conjunto_da_producao() {
+    let p = flops_producao();
+    assert_eq!(p.len(), 26);
+    let arquivo = ler_conjunto(&Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("src/preflop/{NOME_PRODUCAO}.json"))).unwrap();
+    assert_eq!(p, arquivo);
+    let soma = p.iter().map(|x| x.1).sum::<f64>();
+    assert!((soma - 22_100.0).abs() < 1e-6);
+    let efetivo = soma * soma / p.iter().map(|x| x.1 * x.1).sum::<f64>();
+    println!("{NOME_PRODUCAO}: impressão {}", impressao_conjunto(&p));
+    println!("tamanho efetivo {efetivo:.1}, maior peso {:.1}%", 100.0 * p.iter().map(|x| x.1).fold(0.0, f64::max) / soma);
+    assert!(efetivo >= 23.0, "tamanho efetivo {efetivo:.1}");
+    let mut cartas = [0u32; 13];
+    for (f, _) in &p {
+        for c in f {
+            cartas[(c / 4) as usize] += 1;
+        }
+    }
+    assert_eq!(cartas, [6; 13], "cartas por posto (2..A)");
+    let todos: Vec<([u8; 3], f64)> = flops_canonicos().into_iter().map(|(f, w)| (f, f64::from(w))).collect();
+    let posto = |c: char| "23456789TJQKA".find(c).unwrap() as u8;
+    for r in 0..13u8 {
+        let combos: Vec<(u8, u8)> = (0..4).flat_map(|a| (a + 1..4).map(move |b| (4 * r + a, 4 * r + b))).collect();
+        let set = |fl: &[([u8; 3], f64)]| fracao(fl, &combos, |b| b[r as usize] > 0);
+        let (real, nosso) = (set(&todos), set(&p));
+        println!("set do par de posto {r}: {:.2}% (todos os flops {:.2}%)", 100.0 * nosso, 100.0 * real);
+        assert!((nosso - real).abs() <= 0.015, "set do par de posto {r}: {:.2}% contra {:.2}%", 100.0 * nosso, 100.0 * real);
+    }
+    for nome in ["K8s", "K7s", "A5s", "A8s"] {
+        let (alta, baixa) = (posto(nome.as_bytes()[0] as char), posto(nome.as_bytes()[1] as char));
+        let combos: Vec<(u8, u8)> = (0..4).map(|s| (4 * alta + s, 4 * baixa + s)).collect();
+        let kicker = |fl: &[([u8; 3], f64)]| fracao(fl, &combos, |b| b[baixa as usize] > 0 && b[alta as usize] == 0);
+        let (real, nosso) = (kicker(&todos), kicker(&p));
+        println!("par de kicker do {nome}: {:.2}% (todos os flops {:.2}%)", 100.0 * nosso, 100.0 * real);
+        assert!((nosso - real).abs() <= 0.02, "par de kicker do {nome}: {:.2}% contra {:.2}%", 100.0 * nosso, 100.0 * real);
+    }
+}
+
+#[test]
+fn conjunto_recusa_o_que_nao_serve() {
+    assert_eq!(texto_flop(&ler_flop("Kh7d2c").unwrap()), "Kh7d2c");
+    assert!(ler_flop("7dKh2c").unwrap_err().contains("fora da ordem"));
+    assert!(ler_flop("KhKh2c").is_err());
+    let dois = |a: &str, b: &str, wa: f64, wb: f64| format!(r#"[{{"flop": "{a}", "peso": {wa}}}, {{"flop": "{b}", "peso": {wb}}}]"#);
+    assert!(conjunto_do_json(&dois("Kh7d2c", "9h8h6c", 11_050.0, 11_050.0)).is_ok());
+    assert!(conjunto_do_json(&dois("Kh7d2c", "Ks7d2c", 11_050.0, 11_050.0)).unwrap_err().contains("repetido"));
+    assert!(conjunto_do_json(&dois("Kh7d2c", "9h8h6c", 1.0, 1.0)).unwrap_err().contains("somam"));
+    assert!(conjunto_do_json(&dois("Kh7d2c", "9h8h6c", 22_100.0, 0.0)).unwrap_err().contains("peso"));
+}
+
 #[test]
 fn subconjunto_equity() {
     let oop = combos_do_range(BB_DEFESA).unwrap();
@@ -83,11 +160,10 @@ fn subconjunto_equity() {
         den += f64::from(*w);
     }
     let total = num / den;
-    for n in [25, 15] {
-        let s = subconjunto(n);
+    for (nome, s) in [("25 por textura", subconjunto(25)), ("15 por textura", subconjunto(15)), (NOME_PRODUCAO, flops_producao())] {
         let sub = s.iter().map(|(f, w)| w * equity_no_flop(&oop, &ip, *f)).sum::<f64>() / 22_100.0;
-        println!("equity do BB contra o BTN: todos os flops {total:.4}, subconjunto de {n} {sub:.4}");
-        assert!((sub - total).abs() <= 0.01, "{n} flops: erro {:.4}", sub - total);
+        println!("equity do BB contra o BTN: todos os flops {total:.4}, {nome} {sub:.4}");
+        assert!((sub - total).abs() <= 0.01, "{nome}: erro {:.4}", sub - total);
     }
     for n in [13, 26, 39] {
         let s = subconjunto_equilibrado(n);

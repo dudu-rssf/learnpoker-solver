@@ -1,7 +1,7 @@
 //! Mede os fatores de realização de equity das famílias de spot com o postflop-solver.
 //!
 //! Uso: `preflop-realizacao --config preflop/config/6max.json --rodada N [--familias F1,F4]
-//! [--flops 15] [--spots <arquivo>]` grava `solver/preflop/realizacao/<config>/rN/<família>.json`
+//! [--flops <arquivo.json | N>] [--spots <arquivo>]` grava `solver/preflop/realizacao/<config>/rN/<família>.json`
 //! (sem `--familias`, todas as dos spots). Os spots (pote, stack e os ranges de cada família) vêm
 //! de `--spots` (padrão: `preflop/saida/<config>-r<N-1>-spots.json`, gravado pelo laço de ponto
 //! fixo); os brutos de cada flop ficam em `preflop/realizacao/<config>/brutos/` e são
@@ -16,11 +16,12 @@
 //!   `rR/<família>.json` que a rodada inteira gravaria.
 //!
 //! Tetos da divisão: `--fator 2.5` (runner contra o notebook), `--max-horas 5`, `--max-memoria 14`.
-//! `preflop-realizacao --listar-flops N` imprime o subconjunto de N flops em JSON;
+//! `preflop-realizacao --listar-flops N` imprime o subconjunto de N flops por textura em JSON;
 //! `--listar-flops-equilibrado N`, o subconjunto equilibrado por posto (`subconjunto_equilibrado`).
+//! O conjunto da produção é o arquivo `src/preflop/<flops::NOME_PRODUCAO>.json`.
 
 use solver_learnpoker::preflop::arvore::{ler_config, montar_arvore};
-use solver_learnpoker::preflop::flops::{subconjunto, subconjunto_equilibrado, texto_flop};
+use solver_learnpoker::preflop::flops::{ler_conjunto, subconjunto, subconjunto_equilibrado, texto_flop};
 use solver_learnpoker::preflop::nuvem::{dividir, juntar_partes, rodar_parte, tarefas_da_rodada, tarefas_sem_spots, Limites, Parte};
 use solver_learnpoker::preflop::pontofixo::{familias_da_arvore, medir_spots, nome_da_config, representantes, ParametrosLaco, SpotFamilia};
 use std::collections::BTreeMap;
@@ -90,9 +91,17 @@ fn main() {
         sair(&format!("{nome} é um cenário contra perfil declarado: não mede realização (usa o R final do formato)"));
     }
     let mut p = ParametrosLaco::producao(caminho, &raiz, &c.formato);
-    if let Some(n) = numero::<usize>(&args, "--flops") {
-        p.flops = subconjunto(n);
+    if let Some(x) = valor(&args, "--flops") {
+        if let Ok(n) = x.parse::<usize>() {
+            p.flops = subconjunto(n);
+            p.nome_flops = format!("subconjunto({n}) por textura");
+        } else {
+            let caminho = if raiz.join("preflop/config").join(&x).is_file() { raiz.join("preflop/config").join(&x) } else { PathBuf::from(&x) };
+            p.flops = ler_conjunto(&caminho).unwrap_or_else(|e| sair(&e));
+            p.nome_flops = caminho.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        }
     }
+    eprintln!("flops: {} ({} flops)", p.nome_flops, p.flops.len());
     let mut lim = Limites::default();
     if let Some(x) = valor(&args, "--fator") {
         lim.fator_runner = solver_learnpoker::preflop::nuvem::fator_runner(&x).unwrap_or_else(|e| sair(&e));

@@ -43,6 +43,7 @@ fn solucao(a: &Arvore, e: Estrategia, r: &Realizacao) -> SolucaoPreflop {
         mudanca: None,
         convergiu: None,
         rodada_base: None,
+        conjunto_flops: None,
         nos: (0..a.nos.len()).map(|i| a.id(i)).collect(),
         estrategia: e.por_no,
     }

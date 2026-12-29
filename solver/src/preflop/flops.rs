@@ -2,9 +2,10 @@
 //! range num flop.
 
 use super::avaliador::forca_bruta;
-use super::equity::texto_carta;
+use super::equity::{carta, fnv1a64, texto_carta};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// Total de flops: C(52, 3).
 pub const TOTAL_FLOPS: u32 = 22_100;
@@ -281,6 +282,92 @@ pub fn subconjunto_equilibrado(n: usize) -> Vec<([u8; 3], f64)> {
         }
     }
     escolha.into_iter().map(|i| (todos[i].0, bloco)).collect()
+}
+
+/// O conjunto de flops da produção: o nome e o arquivo (`src/preflop/<nome>.json`, lista de
+/// `{"flop": "AcKd7h", "peso": 850.0}`, pesos somando 22.100). O arquivo fica em `src/` de
+/// propósito: entra no binário (`include_str!`) e no hash do código do crate
+/// (`nuvem/estado.sh codigo`, que lê `src/`), então trocar o conjunto, ou mexer no arquivo, muda o
+/// código e o estado de uma rodada feita com outro conjunto é recusado.
+///
+/// O flops-26 (29/12/2026): cada posto 6 vezes nas 78 cartas e pesos desiguais (383 a 1.390,
+/// tamanho efetivo 23,9), escolhidos por otimização fora do crate para o set de cada par, o par de
+/// kicker, o overpair, o top pair, a textura de naipe, o pareamento, a carta alta e a conexão
+/// ficarem perto dos 22.100 flops. O `subconjunto_equilibrado(26)`, de pesos iguais, deixava o set
+/// de cinco pares a 2,4 pontos do real (os postos que aparecem num flop pareado ficam em 5 flops em
+/// vez de 6) e o par de kicker do A8s a 4,4. O teste `conjunto_da_producao` fixa esses critérios.
+pub const NOME_PRODUCAO: &str = "flops-26";
+const JSON_PRODUCAO: &str = include_str!("flops-26.json");
+
+/// Lê um flop no formato de `texto_flop` ("Kh7d2c": três cartas distintas, da maior para a menor).
+/// Recusa outra ordem: o texto dá o nome dos brutos (`realizacao::caminho_bruto`).
+pub fn ler_flop(t: &str) -> Result<[u8; 3], String> {
+    if t.len() != 6 || !t.is_ascii() {
+        return Err(format!("flop \"{t}\" inválido"));
+    }
+    let mut f = [carta(&t[0..2])?, carta(&t[2..4])?, carta(&t[4..6])?];
+    f.sort_unstable_by(|a, b| b.cmp(a));
+    if f[0] == f[1] || f[1] == f[2] {
+        return Err(format!("flop \"{t}\" com carta repetida"));
+    }
+    if texto_flop(&f) != t {
+        return Err(format!("flop \"{t}\" fora da ordem: escreva {}", texto_flop(&f)));
+    }
+    Ok(f)
+}
+
+/// Lê um conjunto no formato de `flops-N.json`. Recusa flop repetido (inclusive o mesmo a menos de
+/// naipe), peso que não é positivo e pesos que não somam 22.100.
+pub fn conjunto_do_json(texto: &str) -> Result<Vec<([u8; 3], f64)>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Item {
+        flop: String,
+        peso: f64,
+    }
+    let itens: Vec<Item> = serde_json::from_str(texto).map_err(|e| e.to_string())?;
+    let canon = |f: &[u8; 3]| {
+        let mut c: Vec<[u8; 3]> = Vec::new();
+        for p in perms() {
+            c.push(desc(f.map(|x| 4 * (x / 4) + p[(x % 4) as usize])));
+        }
+        c.into_iter().min().unwrap()
+    };
+    let mut vistos = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(itens.len());
+    for it in itens {
+        let f = ler_flop(&it.flop)?;
+        if !(it.peso.is_finite() && it.peso > 0.0) {
+            return Err(format!("{}: peso {} inválido", it.flop, it.peso));
+        }
+        if !vistos.insert(canon(&f)) {
+            return Err(format!("{}: flop repetido (a menos de naipe)", it.flop));
+        }
+        out.push((f, it.peso));
+    }
+    let soma: f64 = out.iter().map(|x| x.1).sum();
+    if (soma - f64::from(TOTAL_FLOPS)).abs() > 1e-6 {
+        return Err(format!("os pesos somam {soma}, não {TOTAL_FLOPS}"));
+    }
+    Ok(out)
+}
+
+/// O conjunto de um arquivo `flops-N.json`.
+pub fn ler_conjunto(caminho: &Path) -> Result<Vec<([u8; 3], f64)>, String> {
+    let texto = std::fs::read_to_string(caminho).map_err(|e| format!("{}: {e}", caminho.display()))?;
+    conjunto_do_json(&texto).map_err(|e| format!("{}: {e}", caminho.display()))
+}
+
+/// O conjunto da produção (`NOME_PRODUCAO`).
+pub fn flops_producao() -> Vec<([u8; 3], f64)> {
+    conjunto_do_json(JSON_PRODUCAO).unwrap_or_else(|e| panic!("{NOME_PRODUCAO}.json: {e}"))
+}
+
+/// Impressão de um conjunto (os flops na ordem e os pesos, bit a bit), 16 dígitos hex: entra no hash
+/// da config do laço (`pontofixo::rodar`) e vai na solução, junto com o nome.
+pub fn impressao_conjunto(flops: &[([u8; 3], f64)]) -> String {
+    let texto: Vec<String> = flops.iter().map(|(f, w)| format!("{}:{:016x}", texto_flop(f), w.to_bits())).collect();
+    format!("{:016x}", fnv1a64(texto.join(",").as_bytes()))
 }
 
 /// Equity do range 1 contra o range 2 no flop, enumerando turn e river, com card removal.

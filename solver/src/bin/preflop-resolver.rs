@@ -1,6 +1,6 @@
 //! Laço de ponto fixo do pré-flop com a realização de equity.
 //!
-//! Uso: `preflop-resolver --config preflop/config/6max.json [--ate-rodada 3] [--flops 15]
+//! Uso: `preflop-resolver --config preflop/config/6max.json [--ate-rodada 3] [--flops <arquivo.json | N>]
 //! [--max-iter 20000] [--alvo 0.5] [--base <pasta>] [--m 1.0]`.
 //! Grava `preflop/saida/<formato>-rN.json` (solução de cada rodada), `<formato>-rN-spots.json`
 //! (os ranges das famílias), `<formato>-final.json` e `preflop/realizacao/<formato>/rN/*.json`.
@@ -9,11 +9,14 @@
 //! três R do pote a 3 e se cancela; fica para não quebrar quem o passa.
 //! `--ate-rodada 0` resolve só o pré-flop com a semente de R (para medir a precisão e o tempo do pré-flop).
 //! `--curados` imprime os ids dos nós curados da config em JSON e sai.
+//! `--flops` troca o conjunto da produção (`flops::NOME_PRODUCAO`) por um arquivo no formato de
+//! `preflop/config/flops-N.json` ou pelo `subconjunto(N)` por textura (só para experimento); o
+//! conjunto entra no hash da config, então nada do conjunto da produção é reaproveitado por engano.
 
 use solver_learnpoker::preflop::arvore::{ler_config, montar_arvore};
 use solver_learnpoker::preflop::equity::{caminho_equity_hu, ler_equity_hu};
 use solver_learnpoker::preflop::equity3::{caminho_equity3, ler_equity3};
-use solver_learnpoker::preflop::flops::subconjunto;
+use solver_learnpoker::preflop::flops::{ler_conjunto, subconjunto};
 use solver_learnpoker::preflop::pontofixo::{gerar_curados, rodar, ParametrosLaco};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -25,6 +28,23 @@ fn valor(args: &[String], nome: &str) -> Option<String> {
 fn sair(msg: &str) -> ! {
     eprintln!("erro: {msg}");
     std::process::exit(2);
+}
+
+/// O conjunto de `--flops`: um arquivo `flops-N.json` (caminho ou nome em `preflop/config/`) ou um
+/// número (o `subconjunto(N)` por textura).
+fn conjunto_da_opcao(raiz: &std::path::Path, x: &str) -> Result<(Vec<([u8; 3], f64)>, String), String> {
+    if let Ok(n) = x.parse::<usize>() {
+        return Ok((subconjunto(n), format!("subconjunto({n}) por textura")));
+    }
+    let c = [
+        PathBuf::from(x),
+        raiz.join("preflop/config").join(x),
+        raiz.join("preflop/config").join(format!("{x}.json")),
+        raiz.join("src/preflop").join(format!("{x}.json")),
+    ];
+    let caminho = c.iter().find(|c| c.is_file()).ok_or_else(|| format!("--flops {x}: não achei o arquivo"))?;
+    let nome = caminho.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Ok((ler_conjunto(caminho)?, nome))
 }
 
 fn main() {
@@ -43,8 +63,8 @@ fn main() {
     if let Some(x) = num("--ate-rodada") {
         p.ate_rodada = x as u32;
     }
-    if let Some(x) = num("--flops") {
-        p.flops = subconjunto(x as usize);
+    if let Some(x) = valor(&args, "--flops") {
+        (p.flops, p.nome_flops) = conjunto_da_opcao(&raiz, &x).unwrap_or_else(|e| sair(&e));
     }
     if let Some(x) = num("--max-iter") {
         p.max_iter = x as u32;
@@ -62,9 +82,10 @@ fn main() {
     let tres = ler_equity3(&caminho_equity3()).ok();
     let t0 = Instant::now();
     println!(
-        "{}: até a rodada {}, {} flops, até {} iterações, alvo {} bb/100, m = {}",
+        "{}: até a rodada {}, {} ({} flops), até {} iterações, alvo {} bb/100, m = {}",
         c.formato,
         p.ate_rodada,
+        p.nome_flops,
         p.flops.len(),
         p.max_iter,
         p.alvo_bb100,
