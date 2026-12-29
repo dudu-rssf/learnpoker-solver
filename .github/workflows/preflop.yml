@@ -423,7 +423,8 @@ jobs:
     needs: [build, equity, preparar, parte]
     if: ${{ !inputs.amostra && !cancelled() && needs.preparar.result == 'success' && (needs.parte.result == 'success' || needs.parte.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    # o 9-max chega à meta perto das 3 h (rodada 1: 0,050 bb/100 na iteração 17.400, aos 178 min); 330 dá folga
+    timeout-minutes: 330
     outputs:
       cenarios: ${{ steps.cenarios.outputs.cenarios }}
     steps:
