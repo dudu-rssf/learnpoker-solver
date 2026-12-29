@@ -3,7 +3,7 @@
 use solver_learnpoker::preflop::classes::{classe, CLASSES};
 use solver_learnpoker::preflop::equity::carta;
 use solver_learnpoker::preflop::flops::{
-    combos_do_range, equity_no_flop, flops_canonicos, subconjunto, texto_flop, TOTAL_FLOPS,
+    combos_do_range, equity_no_flop, flops_canonicos, subconjunto, subconjunto_equilibrado, texto_flop, TOTAL_FLOPS,
 };
 use solver_learnpoker::preflop::realizacao::{
     medir, range_para_solver, rho_do_spot, ArvoreRealizacao, Bruto, FatoresFamilia, SomaClasses, SpotRealizacao,
@@ -88,6 +88,12 @@ fn subconjunto_equity() {
         let sub = s.iter().map(|(f, w)| w * equity_no_flop(&oop, &ip, *f)).sum::<f64>() / 22_100.0;
         println!("equity do BB contra o BTN: todos os flops {total:.4}, subconjunto de {n} {sub:.4}");
         assert!((sub - total).abs() <= 0.01, "{n} flops: erro {:.4}", sub - total);
+    }
+    for n in [13, 26, 39] {
+        let s = subconjunto_equilibrado(n);
+        let sub = s.iter().map(|(f, w)| w * equity_no_flop(&oop, &ip, *f)).sum::<f64>() / 22_100.0;
+        println!("equity do BB contra o BTN: todos os flops {total:.4}, equilibrado de {n} {sub:.4}");
+        assert!((sub - total).abs() <= 0.01, "equilibrado de {n}: erro {:.4}", sub - total);
     }
 }
 

@@ -16,10 +16,11 @@
 //!   `rR/<família>.json` que a rodada inteira gravaria.
 //!
 //! Tetos da divisão: `--fator 2.5` (runner contra o notebook), `--max-horas 5`, `--max-memoria 14`.
-//! `preflop-realizacao --listar-flops N` imprime o subconjunto de N flops em JSON.
+//! `preflop-realizacao --listar-flops N` imprime o subconjunto de N flops em JSON;
+//! `--listar-flops-equilibrado N`, o subconjunto equilibrado por posto (`subconjunto_equilibrado`).
 
 use solver_learnpoker::preflop::arvore::{ler_config, montar_arvore};
-use solver_learnpoker::preflop::flops::{subconjunto, texto_flop};
+use solver_learnpoker::preflop::flops::{subconjunto, subconjunto_equilibrado, texto_flop};
 use solver_learnpoker::preflop::nuvem::{dividir, juntar_partes, rodar_parte, tarefas_da_rodada, tarefas_sem_spots, Limites, Parte};
 use solver_learnpoker::preflop::pontofixo::{familias_da_arvore, medir_spots, nome_da_config, representantes, ParametrosLaco, SpotFamilia};
 use std::collections::BTreeMap;
@@ -68,12 +69,17 @@ fn imprimir_plano(partes: &[Parte], ja_feitas: usize, lim: &Limites) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(n) = valor(&args, "--listar-flops") {
-        let n: usize = n.parse().unwrap_or_else(|_| sair("--listar-flops pede um número"));
-        let v: Vec<serde_json::Value> =
-            subconjunto(n).iter().map(|(f, w)| serde_json::json!({ "flop": texto_flop(f), "peso": w })).collect();
-        println!("{}", serde_json::to_string_pretty(&v).unwrap());
-        return;
+    for (opcao, funcao) in [
+        ("--listar-flops", subconjunto as fn(usize) -> Vec<([u8; 3], f64)>),
+        ("--listar-flops-equilibrado", subconjunto_equilibrado),
+    ] {
+        if let Some(n) = valor(&args, opcao) {
+            let n: usize = n.parse().unwrap_or_else(|_| sair(&format!("{opcao} pede um número")));
+            let v: Vec<serde_json::Value> =
+                funcao(n).iter().map(|(f, w)| serde_json::json!({ "flop": texto_flop(f), "peso": w })).collect();
+            println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            return;
+        }
     }
     let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let config = valor(&args, "--config").unwrap_or_else(|| sair("falta --config"));
