@@ -69,6 +69,10 @@ on:
         description: "Reaproveitar estado (run_anterior, run_base) gravado por outro código do solver"
         type: boolean
         default: false
+      encadear:
+        description: "Ao terminar, disparar sozinho o que vem depois (rodada seguinte; depois do 6-max, o 9-max)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -431,6 +435,7 @@ jobs:
     timeout-minutes: 330
     outputs:
       cenarios: ${{ steps.cenarios.outputs.cenarios }}
+      seguinte: ${{ steps.criterio.outputs.seguinte }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -469,6 +474,7 @@ jobs:
           grep -q " 0 solves pós-flop" resolver.txt || { echo "::error::o resolver fez solves pós-flop: faltava bruto"; exit 1; }
       # o que a rodada pede a seguir (README, "Quantas rodadas")
       - name: Critério de parada
+        id: criterio
         run: |
           set -euo pipefail
           f="preflop/saida/${FORMATO}-final.json"
@@ -492,6 +498,11 @@ jobs:
             msg="$msg (excesso de realização $exc bb/100, acima de 1: o R está criando ou destruindo valor; a release será recusada)"
             echo "::warning::excesso de realização da solução final: $exc bb/100"
           fi
+          # o que o job encadear dispara: a rodada seguinte, o 9-max (fim do 6-max) ou nada
+          if [[ "$conv" != "true" && "$amort" != "true" ]]; then seguinte="rodada-$((rod + 1))"
+          elif [[ "$FORMATO" == "6max" ]]; then seguinte="9max"
+          else seguinte="fim"; fi
+          echo "seguinte=$seguinte" >> "$GITHUB_OUTPUT"
           echo "$msg"
           { echo '### Critério de parada'; echo "$msg"; echo "Excesso de realização: $exc bb/100 (lacuna $lac com o R da rodada, $lac1 com R = 1)"; } >> "$GITHUB_STEP_SUMMARY"
       # o estado e a solução sobem logo depois do pré-flop: os cenários e a exportação vêm depois
@@ -672,3 +683,35 @@ jobs:
           path: ranges
           if-no-files-found: error
           retention-days: 90
+
+  # Encadeamento (29/12/2026): uma execução disparada pelo GITHUB_TOKEN não gera o evento
+  # workflow_run ao terminar, então quem dispara a rodada seguinte é a própria execução, no fim.
+  # A rodada seguinte do mesmo formato espera na fila (concurrency) até esta terminar; o 9-max
+  # confere a execução do 6-max só no preparar, depois do build e do equity.
+  encadear:
+    needs: [final, cenarios, ranges]
+    if: ${{ inputs.encadear && !cancelled() && needs.final.result == 'success' && needs.cenarios.result != 'failure' && needs.ranges.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # disparar o preflop
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SEGUINTE: ${{ needs.final.outputs.seguinte }}
+    steps:
+      - name: Disparar o que vem depois
+        run: |
+          set -euo pipefail
+          case "$SEGUINTE" in
+            rodada-2|rodada-3)
+              gh workflow run preflop.yml --ref main -f formato="$FORMATO" -f rodada="${SEGUINTE#rodada-}" -f run_anterior="$GITHUB_RUN_ID" ${RUN_BASE:+-f run_base="$RUN_BASE"} -f partes="$PARTES" -f fator="$FATOR" -f encadear=true
+              msg="disparada: $FORMATO ${SEGUINTE/-/ } (run_anterior $GITHUB_RUN_ID)" ;;
+            9max)
+              gh workflow run preflop.yml --ref main -f formato=9max -f rodada=1 -f run_base="$GITHUB_RUN_ID" -f partes="$PARTES" -f fator="$FATOR" -f encadear=true
+              msg="disparada: 9max rodada 1 (run_base $GITHUB_RUN_ID)" ;;
+            fim) msg="fim da cadeia: publique a release das execuções finais" ;;
+            *) echo "::error::seguinte inesperado: $SEGUINTE"; exit 1 ;;
+          esac
+          echo "$msg" | tee -a "$GITHUB_STEP_SUMMARY"
